@@ -23,6 +23,8 @@ chmod +x Asciimera-x86_64.AppImage
 ./Asciimera-x86_64.AppImage
 ```
 
+The button "Add to app menu" creates a menu entry, so the app also gets its icon in the task bar.
+
 ## Building
 
 Asciimera is written in Rust. It calls the bundled FFmpeg to read and write videos.

@@ -72,3 +72,5 @@ err_full = Disken är full.
 err_ffmpeg = FFmpeg kunde inte startas
 err_read = Videon kunde inte läsas
 err_write = Videon kunde inte skrivas
+menu_add = Lägg till i appmenyn
+menu_added = Tillagd i appmenyn. Ikonen visas nästa gång appen startas.

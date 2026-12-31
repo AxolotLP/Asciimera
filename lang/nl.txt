@@ -72,3 +72,5 @@ err_full = De schijf is vol.
 err_ffmpeg = FFmpeg kon niet worden gestart
 err_read = De video kon niet worden gelezen
 err_write = De video kon niet worden geschreven
+menu_add = Toevoegen aan app-menu
+menu_added = Toegevoegd aan het app-menu. Het pictogram verschijnt bij de volgende start.

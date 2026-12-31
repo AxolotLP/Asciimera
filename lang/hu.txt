@@ -72,3 +72,5 @@ err_full = A lemez megtelt.
 err_ffmpeg = Az FFmpeg nem indítható el
 err_read = A videót nem sikerült beolvasni
 err_write = A videót nem sikerült kiírni
+menu_add = Hozzáadás az alkalmazásmenühöz
+menu_added = Hozzáadva az alkalmazásmenühöz. Az ikon a következő indításkor jelenik meg.

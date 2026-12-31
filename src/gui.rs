@@ -10,6 +10,7 @@ use eframe::egui::{self, Align, Align2, Color32, Layout, RichText, Sense, Textur
 use eframe::egui::{TextureOptions, ViewportCommand};
 
 use crate::convert::{self, CHARSETS, Rgb, Settings};
+use crate::desktop::Menu;
 use crate::dnd;
 use crate::lang::{self, LANGUAGES, texts};
 use crate::media::{self, Media};
@@ -144,6 +145,8 @@ pub struct App {
     status: Option<(String, Instant)>,
     quitting: bool,
     listener: Option<dnd::Listener>,
+    /// Set when there is no menu entry yet
+    pub menu: Option<Menu>,
 }
 
 fn source_image(cache: &Source, m: &Media, t: f64, light: bool) -> Result<Arc<Rgb>, String> {
@@ -241,6 +244,7 @@ impl App {
             status: None,
             quitting: false,
             listener,
+            menu: Menu::find().filter(Menu::is_missing),
         };
         if let Some(f) = file {
             app.open(f);
@@ -773,8 +777,16 @@ impl App {
             };
             changed = true;
         }
+        // Below the other button, so that one does not move under the mouse
+        let add = self.menu.is_some() && ui.button(&t.menu_add).clicked();
         if changed && self.media.is_some() {
             self.changed();
+        }
+        if add && let Some(menu) = self.menu.take() {
+            match menu.add() {
+                Ok(()) => self.say(&texts().menu_added),
+                Err(e) => self.dialog = Some(Dialog::Error(format!("{}\n\n{e}", t.err_save))),
+            }
         }
     }
 

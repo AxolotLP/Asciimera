@@ -72,3 +72,5 @@ err_full = Levy on täynnä.
 err_ffmpeg = FFmpegiä ei voitu käynnistää
 err_read = Videota ei voitu lukea
 err_write = Videota ei voitu kirjoittaa
+menu_add = Lisää sovellusvalikkoon
+menu_added = Lisätty sovellusvalikkoon. Kuvake näkyy seuraavalla käynnistyskerralla.
