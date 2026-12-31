@@ -1,6 +1,6 @@
 # Fremde Bestandteile
 
-Die Lizenz in `LICENSE` gilt nur für den Code von Pixel2Ascii. Das AppImage enthält zusätzlich diese
+Die Lizenz in `LICENSE` gilt nur für den Code von Asciimera. Das AppImage enthält zusätzlich diese
 eigenständigen Bestandteile unter ihren eigenen Lizenzen:
 
 | Bestandteil | Lizenz | Quellcode |
