@@ -2,7 +2,7 @@
 name = "asciimera"
 version = "2.0.0"
 edition = "2024"
-description = "Wandelt Bilder und Videos in ASCII um"
+description = "Turns images and videos into ASCII"
 license-file = "LICENSE"
 repository = "https://github.com/AxolotLP/Asciimera"
 publish = false

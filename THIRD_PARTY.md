@@ -1,24 +1,24 @@
-# Fremde Bestandteile
+# Third-party components
 
-Die Lizenz in `LICENSE` gilt nur für den Code von Asciimera. Das AppImage enthält zusätzlich diese
-eigenständigen Bestandteile unter ihren eigenen Lizenzen:
+The license in `LICENSE` covers only the code of Asciimera. The AppImage also contains these separate components
+under their own licenses:
 
-| Bestandteil | Lizenz | Quellcode |
+| Component | License | Source code |
 |---|---|---|
-| FFmpeg 9.0.2 (Commit `2a571b6068`, mit x264, x265 u. a.) | GPL 3 oder später | siehe unten |
-| Rust-Pakete (egui, winit, image, rayon u. a.) | überwiegend MIT oder Apache 2.0 | Liste und Lizenztexte im AppImage unter `usr/share/licenses/crates` |
+| FFmpeg 9.0.2 (commit `2a571b6068`, with x264, x265 and others) | GPL 3 or later | see below |
+| Rust crates (egui, winit, image, rayon and others) | mostly MIT or Apache 2.0 | list and license texts in the AppImage under `usr/share/licenses/crates` |
 | Liberation Mono | SIL OFL 1.1 | <https://github.com/liberationfonts/liberation-fonts> |
 
 ## FFmpeg
 
-FFmpeg wird unverändert als eigenes Programm mitgeliefert und von der App nur aufgerufen.
-Es ist freie Software unter der GNU General Public License, Version 3 oder später (`licenses/GPL-3.0.txt`),
-und kommt ohne jede Garantie.
+FFmpeg is shipped unmodified as a separate program that the app merely calls.
+It is free software under the GNU General Public License, version 3 or later (`licenses/GPL-3.0.txt`),
+and comes without any warranty.
 
-- Quellcode von FFmpeg: liegt bei jedem Release als `ffmpeg-2a571b6068-source.tar.gz` neben dem AppImage,
-  außerdem unter <https://github.com/FFmpeg/FFmpeg/tree/2a571b6068>
-- Bauskripte und Quellen der eingebundenen Bibliotheken: <https://github.com/BtbN/FFmpeg-Builds>
+- FFmpeg source code: attached to every release as `ffmpeg-2a571b6068-source.tar.gz` next to the AppImage,
+  also available at <https://github.com/FFmpeg/FFmpeg/tree/2a571b6068>
+- Build scripts and sources of the linked libraries: <https://github.com/BtbN/FFmpeg-Builds>
 
-Mit der Umgebungsvariable `ASCII_FFMPEG=/pfad/zu/ffmpeg` verwendet die App ein anderes FFmpeg.
+Set the environment variable `ASCII_FFMPEG=/path/to/ffmpeg` to make the app use a different FFmpeg.
 
-Mit `./Asciimera-x86_64.AppImage --appimage-extract` lässt sich das AppImage entpacken und dort alles nachlesen.
+Run `./Asciimera-x86_64.AppImage --appimage-extract` to unpack the AppImage and read everything in there.

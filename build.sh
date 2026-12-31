@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Baut das AppImage. Aufruf: ./build.sh [ZIELDATEI]
-# Rust, Zig und FFmpeg werden geprüft nach build/ geladen, im System wird nichts installiert.
+# Builds the AppImage. Usage: ./build.sh [TARGET FILE]
+# Rust, Zig and FFmpeg are downloaded to build/, nothing is installed on the system.
 set -euo pipefail
 P=$(cd "$(dirname "$0")" && pwd); A=$P/build/AppDir; D=$P/build/dl
 OUT=$(realpath -m "${1:-$P/Asciimera-x86_64.AppImage}")
@@ -8,7 +8,7 @@ export RUSTUP_HOME=$P/build/rustup CARGO_HOME=$P/build/cargo CARGO_TARGET_DIR=$P
 export PATH=$CARGO_HOME/bin:$PATH
 mkdir -p "$D"
 
-fetch() { # Name, Adresse, SHA-256
+fetch() { # name, URL, SHA-256
     [ -f "$D/$1" ] || curl -fL -o "$D/$1" "$2"
     echo "$3  $D/$1" | sha256sum -c --quiet
 }
@@ -31,7 +31,7 @@ unpack() { python3 -I -m zipfile -e "$1" "$2"; }
 export CARGO_ZIGBUILD_ZIG_PATH=$P/build/zig/ziglang/zig
 chmod +x "$CARGO_ZIGBUILD_ZIG_PATH"
 
-# Gegen glibc 2.28 binden, damit das Programm auch auf älteren Systemen läuft
+# Link against glibc 2.28 so the program also runs on older systems
 export RUSTFLAGS="--remap-path-prefix=$P=. --remap-path-prefix=$CARGO_HOME=cargo"
 cd "$P"
 cargo zigbuild --release --locked --target x86_64-unknown-linux-gnu.2.28
@@ -41,7 +41,7 @@ cp "$CARGO_TARGET_DIR/x86_64-unknown-linux-gnu/release/asciimera" "$A/usr/bin/"
 cp build/ffmpeg/imageio_ffmpeg/binaries/ffmpeg-linux-x86_64-* "$A/usr/bin/ffmpeg"
 chmod 755 "$A/usr/bin/"*
 cp -r LICENSE THIRD_PARTY.md licenses assets/LiberationMono-LICENSE.txt "$A/usr/share/licenses/"
-# Lizenztexte aller eingebundenen Rust-Pakete
+# License texts of all linked Rust crates
 cargo metadata --format-version 1 --locked --filter-platform x86_64-unknown-linux-gnu > build/metadata.json
 cargo tree --locked -e normal --target x86_64-unknown-linux-gnu --prefix none -f '{p}' > build/crates.txt
 python3 -I - "$A/usr/share/licenses/crates" <<'E'
@@ -52,7 +52,7 @@ index = []
 for p in json.load(open("build/metadata.json"))["packages"]:
     if (p["name"], "v" + p["version"]) not in used or p["name"] == "asciimera":
         continue
-    index.append(f'{p["name"]} {p["version"]}: {p["license"] or "siehe Datei"} – {p["repository"] or ""}')
+    index.append(f'{p["name"]} {p["version"]}: {p["license"] or "see file"} – {p["repository"] or ""}')
     for f in pathlib.Path(p["manifest_path"]).parent.iterdir():
         if f.is_file() and f.name.upper().startswith(("LICENSE", "LICENCE", "COPYING", "NOTICE", "UNLICENSE")):
             d = out / f'{p["name"]}-{p["version"]}'
@@ -66,7 +66,8 @@ cat > "$A/asciimera.desktop" <<'E'
 [Desktop Entry]
 Type=Application
 Name=Asciimera
-Comment=Bilder und Videos in ASCII umwandeln
+Comment=Turn images and videos into ASCII
+Comment[de]=Bilder und Videos in ASCII umwandeln
 Exec=AppRun %f
 Icon=asciimera
 Terminal=false
@@ -75,6 +76,6 @@ MimeType=image/png;image/jpeg;image/webp;image/gif;video/mp4;video/x-matroska;vi
 StartupWMClass=asciimera
 E
 desktop-file-validate "$A/asciimera.desktop"
-ARCH=x86_64 "$D/appimagetool" --no-appstream "$A" "$P/build/neu.AppImage"
-# Umbenennen statt überschreiben, damit eine laufende App nicht abstürzt
-mv -f "$P/build/neu.AppImage" "$OUT"
+ARCH=x86_64 "$D/appimagetool" --no-appstream "$A" "$P/build/new.AppImage"
+# Rename instead of overwriting so a running app does not crash
+mv -f "$P/build/new.AppImage" "$OUT"

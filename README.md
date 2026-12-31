@@ -1,54 +1,52 @@
 # Asciimera
 
-Wandelt Bilder in ASCII-Bilder und Videos in ASCII-Videos um. Die App läuft unter Linux (x86_64)
-als einzelne AppImage-Datei.
+Turns images into ASCII images and videos into ASCII videos. Runs on Linux (x86_64) as a single AppImage file.
 
-![Asciimera zeigt einen Sonnenuntergang als farbiges ASCII-Video](docs/screenshot.png)
+![Asciimera showing a sunset as a colored ASCII video](docs/screenshot.png)
 
-## Funktionen
+## Features
 
-- Bilder (PNG, JPG, WebP und weitere) als PNG, JPG, WebP oder Textdatei speichern
-- Videos (MP4, MKV, WebM, MOV und weitere) und animierte GIFs als MP4 mit Originalton oder als GIF speichern
-- ASCII-Video vor dem Export mit Ton in der App ansehen
-- 40 bis 400 Zeichen pro Zeile, mehrere Zeichensätze oder eigene Zeichen
-- Originalfarben, Schwarz-Weiß, Matrix-Grün, Bernstein oder eigene Farbe
+- Save images (PNG, JPG, WebP and more) as PNG, JPG, WebP or a text file
+- Save videos (MP4, MKV, WebM, MOV and more) and animated GIFs as MP4 with the original sound or as GIF
+- Watch the ASCII video with sound inside the app before exporting it
+- 40 to 400 characters per line, several character sets or your own characters
+- Original colors, black and white, Matrix green, amber or a custom color
 
-## Herunterladen
+## Download
 
-Das fertige AppImage liegt unter [Releases](https://github.com/AxolotLP/Asciimera/releases/latest).
-Ausführbar machen und starten:
+Get the AppImage from [Releases](https://github.com/AxolotLP/Asciimera/releases/latest), make it executable and start it:
 
 ```sh
 chmod +x Asciimera-x86_64.AppImage
 ./Asciimera-x86_64.AppImage
 ```
 
-## Selbst bauen
+## Building
 
-Asciimera ist in Rust geschrieben. Zum Umwandeln von Videos ruft es das mitgelieferte FFmpeg auf.
+Asciimera is written in Rust. It calls the bundled FFmpeg to read and write videos.
 
 ```sh
 ./build.sh
 ./Asciimera-x86_64.AppImage
 ```
 
-Das Skript lädt Rust, Zig und FFmpeg in den Ordner `build/`, im System wird nichts installiert. Es braucht
-`bash`, `curl`, `python3`, `desktop-file-validate` und einen C-Compiler. Zum Entwickeln genügen `cargo run` und
-`cargo test`, dafür muss `ffmpeg` installiert sein.
+The script downloads Rust, Zig and FFmpeg into `build/` and installs nothing on your system. It needs `bash`, `curl`,
+`python3`, `desktop-file-validate` and a C compiler. For development, `cargo run` and `cargo test` are enough,
+with `ffmpeg` installed.
 
-## Kommandozeile
+## Command line
 
 ```sh
-./Asciimera-x86_64.AppImage film.mp4 film_ascii.mp4 --spalten 200 --farbe 00ff5a
+./Asciimera-x86_64.AppImage movie.mp4 movie_ascii.mp4 --spalten 200 --farbe 00ff5a
 ./Asciimera-x86_64.AppImage --help
 ```
 
-## Lizenz
+## License
 
-Jeder darf Asciimera kostenlos nutzen, verändern und weitergeben, auch kommerziell. **Bedingung:** Wer die App,
-eine veränderte Version oder wesentliche Teile des Codes veröffentlicht, muss gut sichtbar auf
-<https://github.com/AxolotLP/Asciimera> verlinken. Für Bilder und Videos, die du mit der App erstellst, gilt das nicht.
-Verbindlich ist der Text in [LICENSE](LICENSE).
+Everyone may use, modify and share Asciimera for free, including commercially. **Condition:** anyone who publishes the
+app, a modified version or substantial parts of the code must include a clearly visible link to
+<https://github.com/AxolotLP/Asciimera>. This does not apply to images and videos you create with the app.
+The text in [LICENSE](LICENSE) is binding.
 
-Das AppImage enthält FFmpeg (GPL 3 oder später) und weitere freie Software unter eigenen Lizenzen,
-siehe [THIRD_PARTY.md](THIRD_PARTY.md).
+The AppImage contains FFmpeg (GPL 3 or later) and other free software under their own licenses,
+see [THIRD_PARTY.md](THIRD_PARTY.md).
