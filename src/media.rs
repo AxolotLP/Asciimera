@@ -1,4 +1,4 @@
-//! Bilder und Videos lesen und schreiben. Videos laufen über das FFmpeg-Programm.
+//! Reads and writes images and videos. Videos go through the FFmpeg program.
 use std::collections::VecDeque;
 use std::io::{BufWriter, Read, Write};
 use std::os::unix::fs::PermissionsExt;
@@ -12,6 +12,7 @@ use image::{AnimationDecoder, DynamicImage, ImageDecoder, ImageFormat, ImageRead
 use regex_lite::Regex;
 
 use crate::convert::{self, Levels, Rgb, Settings};
+use crate::lang::texts;
 
 pub const IMAGE_EXT: &[&str] = &[
     "png", "jpg", "jpeg", "webp", "bmp", "tif", "tiff", "avif", "ico", "ppm", "tga",
@@ -32,7 +33,7 @@ pub enum Error {
 impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         match self {
-            Self::Cancelled => f.write_str("abgebrochen"),
+            Self::Cancelled => f.write_str(&texts().cancelled),
             Self::Message(m) => f.write_str(m),
         }
     }
@@ -42,9 +43,9 @@ impl From<std::io::Error> for Error {
     fn from(e: std::io::Error) -> Self {
         use std::io::ErrorKind as K;
         Self::Message(match e.kind() {
-            K::NotFound => "Datei oder Ordner nicht gefunden.".into(),
-            K::PermissionDenied => "Kein Zugriff auf die Datei oder den Ordner.".into(),
-            K::StorageFull => "Der Datenträger ist voll.".into(),
+            K::NotFound => texts().err_not_found.clone(),
+            K::PermissionDenied => texts().err_access.clone(),
+            K::StorageFull => texts().err_full.clone(),
             _ => e.to_string(),
         })
     }
@@ -77,7 +78,7 @@ pub struct Media {
 }
 
 impl Media {
-    /// Zeitpunkt des letzten sicher lesbaren Bildes
+    /// Time of the last frame that can safely be read
     pub fn last(&self) -> f64 {
         if self.is_video {
             (self.duration - 2.0 / self.fps - 0.05).max(0.0)
@@ -93,7 +94,7 @@ pub fn extension(p: &Path) -> String {
         .unwrap_or_default()
 }
 
-/// FFmpeg neben dem Programm, sonst das des Systems
+/// FFmpeg next to the program, otherwise the one of the system
 pub fn ffmpeg() -> Command {
     let exe = std::env::var_os("ASCII_FFMPEG")
         .map(PathBuf::from)
@@ -109,15 +110,15 @@ pub fn ffmpeg() -> Command {
 
 fn spawn(cmd: &mut Command) -> Result<Child> {
     cmd.spawn()
-        .map_err(|e| Error::Message(format!("FFmpeg lässt sich nicht starten: {e}")))
+        .map_err(|e| Error::Message(format!("{}: {e}", texts().err_ffmpeg)))
 }
 
 fn last_line(text: &str) -> String {
     let line = text.lines().rev().find(|l| !l.trim().is_empty());
-    line.unwrap_or("unbekannter Fehler").trim().to_owned()
+    line.unwrap_or("unknown error").trim().to_owned()
 }
 
-/// Liest Fehlermeldungen nebenher mit, damit FFmpeg nicht an einer vollen Pipe hängt
+/// Collects error messages so FFmpeg never hangs on a full pipe
 fn collect(mut err: ChildStderr) -> JoinHandle<String> {
     std::thread::spawn(move || {
         let mut buf = Vec::new();
@@ -156,12 +157,12 @@ pub fn load_image(path: &Path, light_bg: bool) -> Result<Rgb> {
     std::fs::File::open(path)?;
     match read() {
         Ok(im) => Ok(flatten(&im, light_bg)),
-        // Formate wie AVIF kennt FFmpeg
+        // FFmpeg knows formats such as AVIF
         Err(e) => video_frame(path, 0.0).map_err(|_| e),
     }
 }
 
-/// Einzelbild in Anzeigegröße (Drehung und Pixelseitenverhältnis beachtet)
+/// Single frame at display size (respects rotation and pixel aspect ratio)
 pub fn video_frame(path: &Path, t: f64) -> Result<Rgb> {
     let out = ffmpeg()
         .args(["-nostdin", "-v", "error", "-ss", &format!("{t:.3}"), "-i"])
@@ -176,10 +177,10 @@ pub fn video_frame(path: &Path, t: f64) -> Result<Rgb> {
         ])
         .args(["-f", "image2pipe", "-c:v", "ppm", "-"])
         .output()
-        .map_err(|e| Error::Message(format!("FFmpeg lässt sich nicht starten: {e}")))?;
+        .map_err(|e| Error::Message(format!("{}: {e}", texts().err_ffmpeg)))?;
     if out.stdout.is_empty() {
         let why = last_line(&String::from_utf8_lossy(&out.stderr));
-        return fail(format!("Videobild nicht lesbar: {why}"));
+        return fail(format!("{}: {why}", texts().err_read));
     }
     let im = image::load_from_memory_with_format(&out.stdout, ImageFormat::Pnm)?;
     Ok(flatten(&im, false))
@@ -208,7 +209,7 @@ pub fn probe(path: &Path) -> Result<Media> {
     if IMAGE_EXT.contains(&ext.as_str()) || (ext == "gif" && !is_animation(path)) {
         return load_image(path, false).map(still);
     }
-    // Unbekannte Endung: am Inhalt erkennen, ob es ein Bild ist
+    // Unknown extension: tell from the content whether it is an image
     if !VIDEO_EXT.contains(&ext.as_str())
         && ImageReader::open(path)?
             .with_guessed_format()?
@@ -221,15 +222,15 @@ pub fn probe(path: &Path) -> Result<Media> {
         .args(["-nostdin", "-hide_banner", "-i"])
         .arg(path)
         .output()
-        .map_err(|e| Error::Message(format!("FFmpeg lässt sich nicht starten: {e}")))?;
+        .map_err(|e| Error::Message(format!("{}: {e}", texts().err_ffmpeg)))?;
     let info = String::from_utf8_lossy(&out.stderr);
-    let re = |r: &str| Regex::new(r).expect("fester Ausdruck");
+    let re = |r: &str| Regex::new(r).expect("constant expression");
     let video = re(r"Stream #.*Video:");
     let Some(line) = info
         .lines()
         .find(|l| video.is_match(l) && !l.contains("attached pic"))
     else {
-        return fail("Diese Datei enthält weder ein lesbares Bild noch ein Video.");
+        return fail(&texts().err_not_media);
     };
     let num = |s: &str| s.parse::<f64>().unwrap_or(0.0);
     let duration = re(r"Duration: (\d+):(\d+):([\d.]+)")
@@ -258,7 +259,7 @@ enum Job {
     Running(mpsc::Receiver<Rgb>),
 }
 
-/// Liefert die fertigen Bilder eines Videos der Reihe nach, mehrere werden parallel berechnet.
+/// Yields the finished frames of a video in order, several are rendered in parallel.
 pub struct Frames {
     child: Child,
     err: Option<JoinHandle<String>>,
@@ -266,7 +267,7 @@ pub struct Frames {
     fps: f64,
     cell_w: u32,
     size: (usize, usize),
-    /// Video unverändert liefern
+    /// Yield the video unchanged
     original: bool,
     queue: VecDeque<(f64, Job)>,
     count: u64,
@@ -323,7 +324,7 @@ impl Frames {
         Some(Rgb { w, h, data })
     }
 
-    /// Nächstes Bild mit seiner Zeit; late(t) = true lässt ein Bild aus (None)
+    /// Next frame with its time; late(t) = true skips a frame (None)
     pub fn next(
         &mut self,
         mut late: impl FnMut(f64) -> bool,
@@ -361,7 +362,7 @@ impl Frames {
                 Job::Ready(f) => f,
                 Job::Running(rx) => match rx.recv() {
                     Ok(f) => Some(f),
-                    Err(_) => return fail("Ein Bild konnte nicht berechnet werden."),
+                    Err(_) => return fail(&texts().err_read),
                 },
             };
             return Ok(Some((t, frame)));
@@ -373,10 +374,7 @@ impl Frames {
                 .take()
                 .and_then(|h| h.join().ok())
                 .unwrap_or_default();
-            return fail(format!(
-                "Video konnte nicht gelesen werden: {}",
-                last_line(&text)
-            ));
+            return fail(format!("{}: {}", texts().err_read, last_line(&text)));
         }
         Ok(None)
     }
@@ -389,7 +387,7 @@ impl Drop for Frames {
     }
 }
 
-/// Schreibt erst in eine Zwischendatei, damit nie eine halbe Datei am Ziel liegt
+/// Writes to a temporary file first so the target is never left half-written
 fn part_file(out: &Path) -> Result<tempfile::NamedTempFile> {
     let dir = match out.parent() {
         Some(d) if !d.as_os_str().is_empty() => d,
@@ -406,7 +404,7 @@ fn check_target(src: &Path, out: &Path) -> Result<()> {
     if let (Ok(a), Ok(b)) = (src.canonicalize(), out.canonicalize())
         && a == b
     {
-        return fail("Ziel und Original sind dieselbe Datei. Bitte einen anderen Namen wählen.");
+        return fail(&texts().err_same);
     }
     Ok(())
 }
@@ -428,9 +426,9 @@ pub fn save_image(media: &Media, s: &Settings, out: &Path) -> Result<()> {
                 .encode(&r.data, w, h, color)?;
         } else {
             let Some(format) = ImageFormat::from_extension(&ext) else {
-                return fail(format!("Unbekanntes Format: {ext}"));
+                return fail(format!("{}: {ext}", texts().err_save));
             };
-            // Erst im Speicher, weil manche Formate im Ergebnis zurückspringen
+            // In memory first, because some formats seek back in the output
             let mut buf = std::io::Cursor::new(Vec::new());
             image::write_buffer_with_format(&mut buf, &r.data, w, h, color, format)?;
             file.write_all(buf.get_ref())?;
@@ -450,7 +448,7 @@ impl Drop for Killer {
     }
 }
 
-/// Wandelt das ganze Video um, bei MP4 mit dem Originalton
+/// Converts the whole video, with the original sound for MP4
 pub fn save_video(
     media: &Media,
     s: &Settings,
@@ -514,10 +512,7 @@ pub fn save_video(
     let failed = |enc: &mut Killer| {
         _ = enc.0.kill();
         let text = err.and_then(|h| h.join().ok()).unwrap_or_default();
-        fail(format!(
-            "Video konnte nicht geschrieben werden: {}",
-            last_line(&text)
-        ))
+        fail(format!("{}: {}", texts().err_write, last_line(&text)))
     };
     let mut done = 0.0;
     while let Some((_, frame)) = frames.next(|_| false)? {
@@ -527,7 +522,7 @@ pub fn save_video(
         if let (Some(f), Some(pipe)) = (frame, enc.0.stdin.as_mut())
             && pipe.write_all(&f.data).is_err()
         {
-            // FFmpeg hat aufgegeben: Meldung abwarten statt abzuschneiden
+            // FFmpeg gave up: wait for its message instead of cutting it off
             _ = enc.0.wait();
             return failed(&mut enc);
         }

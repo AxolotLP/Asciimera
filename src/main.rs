@@ -7,23 +7,23 @@ use asciimera::convert::Settings;
 use asciimera::{gui, media};
 
 const HELP: &str = "\
-Asciimera wandelt Bilder und Videos in ASCII um.
+Asciimera turns images and videos into ASCII.
 
-Aufruf:
-  Asciimera [DATEI]                       Oberfläche öffnen
-  Asciimera EINGABE AUSGABE [OPTIONEN]    ohne Oberfläche umwandeln
+Usage:
+  Asciimera [FILE]                    open the interface
+  Asciimera INPUT OUTPUT [OPTIONS]    convert without the interface
 
-Ausgabe: Bild als .png .jpg .webp .txt, Video als .mp4 .gif
+Output: images as .png .jpg .webp .txt, videos as .mp4 .gif
 
-Optionen:
-  --spalten ZAHL     Zeichen pro Zeile (160)
-  --breite ZAHL      ungefähre Breite in Pixeln (1920)
-  --zeichen TEXT     eigene Zeichen
-  --farbe HEX        z. B. 00ff5a, ohne Angabe Originalfarben
-  --hell             weißer Hintergrund
-  --invertieren      hell und dunkel tauschen
-  -h, --help         diese Hilfe
-  -V, --version      Version";
+Options:
+  --columns NUMBER   characters per line (160)
+  --width NUMBER     approximate width in pixels (1920)
+  --chars TEXT       your own characters
+  --color HEX        e.g. 00ff5a, original colors if omitted
+  --light            white background
+  --invert           swap light and dark
+  -h, --help         this help
+  -V, --version      version";
 
 struct Args {
     files: Vec<PathBuf>,
@@ -35,7 +35,7 @@ fn number(v: &str, name: &str, max: u32) -> Result<u32, String> {
     v.parse()
         .ok()
         .filter(|n| (1..=max).contains(n))
-        .ok_or(format!("{name} braucht eine Zahl von 1 bis {max}"))
+        .ok_or(format!("{name} needs a number from 1 to {max}"))
 }
 
 fn parse() -> Result<Args, String> {
@@ -65,23 +65,24 @@ fn parse() -> Result<Args, String> {
             given
                 .clone()
                 .or_else(|| args.next().map(|v| v.to_string_lossy().into_owned()))
-                .ok_or(format!("{name} braucht einen Wert"))
+                .ok_or(format!("{name} needs a value"))
         };
+        // The German names were the only ones up to version 2.0.0
         let s = &mut a.settings;
         match name.as_str() {
-            "--spalten" => s.cols = number(&value()?, "--spalten", 2000)?,
-            "--breite" => s.width = number(&value()?, "--breite", 16000)?,
-            "--zeichen" => s.charset = value()?,
-            "--farbe" => {
+            "--columns" | "--spalten" => s.cols = number(&value()?, &name, 2000)?,
+            "--width" | "--breite" => s.width = number(&value()?, &name, 16000)?,
+            "--chars" | "--zeichen" => s.charset = value()?,
+            "--color" | "--farbe" => {
                 let v = value()?;
                 let hex = v.trim_start_matches('#');
                 let n = u32::from_str_radix(hex, 16).ok().filter(|_| hex.len() == 6);
-                let n = n.ok_or("Farbe bitte als sechs Hex-Ziffern angeben, z. B. 00ff5a")?;
+                let n = n.ok_or("Please give the color as six hex digits, e.g. 00ff5a")?;
                 s.color = Some([(n >> 16) as u8, (n >> 8) as u8, n as u8]);
             }
-            "--hell" => s.light_bg = true,
-            "--invertieren" => s.invert = true,
-            _ => return Err(format!("Unbekannte Option: {name}")),
+            "--light" | "--hell" => s.light_bg = true,
+            "--invert" | "--invertieren" => s.invert = true,
+            _ => return Err(format!("Unknown option: {name}")),
         }
     }
     Ok(a)
@@ -97,7 +98,7 @@ fn convert(input: &Path, out: &Path, s: &Settings) -> Result<(), String> {
         media::IMAGE_OUT
     };
     if !allowed.contains(&media::extension(out).as_str()) {
-        return Err(format!("Ausgabe muss enden auf: .{}", allowed.join(" .")));
+        return Err(format!("The output must end in: .{}", allowed.join(" .")));
     }
     if m.is_video {
         let show = |f: f32| {
@@ -129,12 +130,12 @@ fn main() -> ExitCode {
     let result = parse().and_then(|a| match a.files.as_slice() {
         [input, out] => convert(input, out, &a.settings),
         [] | [_] if !a.options => gui::run(a.files.into_iter().next()),
-        _ => Err("Bitte genau eine Eingabe und eine Ausgabe angeben (siehe --help)".into()),
+        _ => Err("Please give exactly one input and one output (see --help)".into()),
     });
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
-            eprintln!("Fehler: {e}");
+            eprintln!("Error: {e}");
             ExitCode::FAILURE
         }
     }

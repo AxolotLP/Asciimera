@@ -11,6 +11,8 @@ Turns images into ASCII images and videos into ASCII videos. Runs on Linux (x86_
 - Watch the ASCII video with sound inside the app before exporting it
 - 40 to 400 characters per line, several character sets or your own characters
 - Original colors, black and white, Matrix green, amber or a custom color
+- Interface in 20 languages: English, Bulgarian, Czech, Danish, Dutch, Finnish, French, German, Greek, Hungarian,
+  Italian, Norwegian, Polish, Portuguese, Romanian, Russian, Spanish, Swedish, Turkish and Ukrainian
 
 ## Download
 
@@ -34,10 +36,15 @@ The script downloads Rust, Zig and FFmpeg into `build/` and installs nothing on 
 `python3`, `desktop-file-validate` and a C compiler. For development, `cargo run` and `cargo test` are enough,
 with `ffmpeg` installed.
 
+### Translations
+
+Every language is a text file in [`lang/`](lang). Corrections by native speakers are welcome.
+To add a language, copy `lang/en.txt`, translate it and list it in `src/lang.rs`.
+
 ## Command line
 
 ```sh
-./Asciimera-x86_64.AppImage movie.mp4 movie_ascii.mp4 --spalten 200 --farbe 00ff5a
+./Asciimera-x86_64.AppImage movie.mp4 movie_ascii.mp4 --columns 200 --color 00ff5a
 ./Asciimera-x86_64.AppImage --help
 ```
 

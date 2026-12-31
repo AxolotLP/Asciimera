@@ -1,12 +1,12 @@
-//! Tonausgabe über PulseAudio/PipeWire. Die Bibliothek wird erst zur Laufzeit geladen,
-//! fehlt sie, läuft die App ohne Ton.
+//! Sound output via PulseAudio/PipeWire. The library is only loaded at runtime,
+//! without it the app runs silently.
 use std::ffi::{c_char, c_int, c_void};
 use std::ptr::null;
 
 use libloading::Library;
 
 pub const RATE: u32 = 48000;
-/// Bytes pro Sekunde (Stereo, 16 Bit)
+/// Bytes per second (stereo, 16 bit)
 pub const BYTES: usize = RATE as usize * 4;
 
 #[repr(C)]
@@ -59,13 +59,13 @@ impl Output {
         };
         let attr = BufferAttr {
             maxlength: u32::MAX,
-            tlength: BYTES as u32 / 10, // 100 ms, damit Lautstärke und Pause sofort wirken
+            tlength: BYTES as u32 / 10, // 100 ms, so volume and pause take effect immediately
             prebuf: u32::MAX,
             minreq: u32::MAX,
             fragsize: u32::MAX,
         };
-        // SAFETY: Signaturen und Strukturen entsprechen pulse/simple.h, die Bibliothek
-        // bleibt so lange geladen wie die Funktionszeiger benutzt werden.
+        // SAFETY: signatures and structs match pulse/simple.h, and the library stays
+        // loaded for as long as the function pointers are used.
         unsafe {
             let lib = Library::new("libpulse-simple.so.0").ok()?;
             let new = *lib.get::<New>(b"pa_simple_new\0").ok()?;
@@ -77,13 +77,13 @@ impl Output {
                 c"Asciimera".as_ptr(),
                 PLAYBACK,
                 null(),
-                c"Vorschau".as_ptr(),
+                c"Preview".as_ptr(),
                 &spec,
                 null(),
                 &attr,
                 std::ptr::null_mut(),
             );
-            // Erst prüfen, dann bauen: Drop darf nie einen leeren Zeiger freigeben
+            // Check before constructing: Drop must never free a null pointer
             if handle.is_null() {
                 return None;
             }
@@ -97,9 +97,9 @@ impl Output {
         }
     }
 
-    /// Wartet, bis im Puffer Platz ist. false = Tonausgabe ist ausgefallen
+    /// Waits until the buffer has room. false = sound output has failed
     pub fn write(&mut self, data: &[u8]) -> bool {
-        // SAFETY: handle ist gültig, Zeiger und Länge gehören zusammen
+        // SAFETY: handle is valid, pointer and length belong together
         unsafe {
             (self.write)(
                 self.handle,
@@ -110,9 +110,9 @@ impl Output {
         }
     }
 
-    /// Sekunden, bis zuletzt geschriebene Daten zu hören sind
+    /// Seconds until the most recently written data is heard
     pub fn latency(&mut self) -> f64 {
-        // SAFETY: handle ist gültig
+        // SAFETY: handle is valid
         let us = unsafe { (self.latency)(self.handle, std::ptr::null_mut()) };
         if us > 5_000_000 { 0.0 } else { us as f64 / 1e6 }
     }
@@ -120,7 +120,7 @@ impl Output {
 
 impl Drop for Output {
     fn drop(&mut self) {
-        // SAFETY: handle wird genau einmal freigegeben
+        // SAFETY: handle is freed exactly once
         unsafe { (self.free)(self.handle) }
     }
 }

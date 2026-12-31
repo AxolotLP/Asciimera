@@ -1,5 +1,5 @@
-//! Dateien unter Wayland ins Fenster ziehen. winit kann das dort (noch) nicht, deshalb
-//! hört hier eine eigene Warteschlange auf derselben Verbindung mit.
+//! Dropping files onto the window under Wayland. winit does not support that (yet),
+//! so a separate event queue listens on the same connection.
 use std::ffi::{OsString, c_void};
 use std::io::{Read, Write};
 use std::os::fd::{AsFd, AsRawFd};
@@ -134,7 +134,7 @@ impl Dispatch<WlDataDevice, ()> for State {
                 _ = conn.flush();
                 drop(tx);
                 let (callback, conn) = (st.callback.clone(), conn.clone());
-                // Nebenher lesen, damit eine langsame Gegenseite nichts blockiert
+                // Read in the background so a slow peer blocks nothing
                 std::thread::spawn(move || {
                     let mut data = Vec::new();
                     _ = rx.read_to_end(&mut data);
@@ -144,7 +144,7 @@ impl Dispatch<WlDataDevice, ()> for State {
                     callback(Event::Files(parse(&data)));
                 });
             }
-            // Zwischenablage: darum kümmert sich egui
+            // Clipboard: egui takes care of it
             wl_data_device::Event::Selection { id: Some(offer) } => offer.destroy(),
             _ => {}
         }
@@ -179,7 +179,7 @@ fn parse(data: &[u8]) -> Vec<PathBuf> {
         .collect()
 }
 
-/// Lauscht im Hintergrund, bis es verworfen wird
+/// Listens in the background until dropped
 pub struct Listener {
     stop: UnixStream,
     thread: Option<JoinHandle<()>>,
@@ -187,13 +187,13 @@ pub struct Listener {
 
 impl Listener {
     /// # Safety
-    /// `display` muss ein gültiger `wl_display`-Zeiger sein, der den Listener überlebt.
+    /// `display` must be a valid `wl_display` pointer that outlives the listener.
     pub unsafe fn new(
         display: *mut c_void,
         callback: impl Fn(Event) + Send + Sync + 'static,
     ) -> Option<Self> {
         let (stop, wake) = UnixStream::pair().ok()?;
-        // SAFETY: vom Aufrufer zugesichert
+        // SAFETY: guaranteed by the caller
         let conn =
             Connection::from_backend(unsafe { Backend::from_foreign_display(display.cast()) });
         let thread = std::thread::spawn(move || {
@@ -244,7 +244,7 @@ fn listen(
             poll(guard.connection_fd().as_raw_fd()),
             poll(wake.as_raw_fd()),
         ];
-        // SAFETY: fds ist gültig und beide Deskriptoren sind offen
+        // SAFETY: fds is valid and both descriptors are open
         let n = unsafe { libc::poll(fds.as_mut_ptr(), 2, -1) };
         if fds[1].revents != 0 {
             break;
@@ -254,7 +254,7 @@ fn listen(
         }
     }
     if let Some(d) = st.device {
-        // Fassung 3 kennt release()
+        // Version 3 has release()
         d.release();
     }
     queue.flush()?;

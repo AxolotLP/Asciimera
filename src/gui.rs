@@ -1,4 +1,4 @@
-//! Oberfläche
+//! Interface
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
@@ -11,33 +11,22 @@ use eframe::egui::{TextureOptions, ViewportCommand};
 
 use crate::convert::{self, CHARSETS, Rgb, Settings};
 use crate::dnd;
+use crate::lang::{self, LANGUAGES, texts};
 use crate::media::{self, Media};
 use crate::player::{Player, Tick, Volume};
 
 const NAME: &str = "Asciimera";
 const DARK: Color32 = Color32::from_rgb(20, 22, 20);
-const COLORS: [&str; 5] = [
-    "Originalfarben",
-    "Schwarz-Weiß",
-    "Matrix-Grün",
-    "Bernstein",
-    "Eigene Farbe",
-];
 const WIDTHS: [(&str, u32); 4] = [
     ("HD (1280)", 1280),
     ("Full HD (1920)", 1920),
     ("WQHD (2560)", 2560),
     ("4K (3840)", 3840),
 ];
-const IMAGE_FORMATS: [(&str, &str); 4] = [
-    ("PNG-Bild", "png"),
-    ("JPEG-Bild", "jpg"),
-    ("WebP-Bild", "webp"),
-    ("Textdatei", "txt"),
-];
-const VIDEO_FORMATS: [(&str, &str); 2] = [("MP4 mit Ton", "mp4"), ("GIF ohne Ton", "gif")];
+const IMAGE_FORMATS: [&str; 4] = ["png", "jpg", "webp", "txt"];
+const VIDEO_FORMATS: [&str; 2] = ["mp4", "gif"];
 
-/// Einstellungen, wie sie in der Oberfläche stehen
+/// Settings as shown in the interface
 #[derive(Clone, PartialEq)]
 struct Form {
     cols: u32,
@@ -77,7 +66,8 @@ impl Form {
             cols: self.cols,
             charset: CHARSETS
                 .get(self.charset)
-                .map_or(self.own.as_str(), |c| c.1)
+                .copied()
+                .unwrap_or(&self.own)
                 .into(),
             color: match self.color {
                 0 => None,
@@ -116,12 +106,12 @@ enum Dialog {
 
 struct Work {
     cancel: Arc<AtomicBool>,
-    /// Promille
+    /// Per mille
     progress: Arc<AtomicU32>,
     video: bool,
 }
 
-/// Zuletzt gelesenes Originalbild, damit Einstellungen sofort wirken
+/// Most recently read original, so settings take effect immediately
 type Source = Arc<Mutex<Option<(PathBuf, u64, bool, Arc<Rgb>)>>>;
 
 pub struct App {
@@ -132,7 +122,7 @@ pub struct App {
     form: Form,
     format: usize,
     original: bool,
-    /// Stelle im Video in Sekunden
+    /// Position in the video in seconds
     time: f64,
     volume: u32,
     shared_volume: Volume,
@@ -141,10 +131,10 @@ pub struct App {
     pictures: Option<(TextureHandle, TextureHandle)>,
     film: Option<TextureHandle>,
     player: Option<Player>,
-    /// Vorschau neu berechnen, sobald dieser Zeitpunkt erreicht ist
+    /// Recompute the preview once this moment is reached
     due: Option<Instant>,
     rendering: bool,
-    /// Größe der Vorschaufläche in echten Pixeln
+    /// Size of the preview area in physical pixels
     view: (u32, u32),
     opening: bool,
     file_dialog: bool,
@@ -174,14 +164,14 @@ fn source_image(cache: &Source, m: &Media, t: f64, light: bool) -> Result<Arc<Rg
     Ok(im)
 }
 
-/// Größe, mit der ein Bild in die Fläche passt
+/// Size at which an image fits the area
 fn fit(w: u32, h: u32, area: (u32, u32)) -> (usize, usize) {
     let k = (f64::from(area.0) / f64::from(w)).min(f64::from(area.1) / f64::from(h));
     let size = |v: u32| ((f64::from(v) * k).round() as usize).max(2);
     (size(w), size(h))
 }
 
-/// Auf Anzeigegröße verkleinern; Vergrößern übernimmt die Grafikkarte
+/// Shrinks to display size; the graphics card does the enlarging
 fn shrink(im: &Rgb, area: (u32, u32)) -> Rgb {
     let (w, h) = fit(im.w as u32, im.h as u32, area);
     if w < im.w {
@@ -191,7 +181,7 @@ fn shrink(im: &Rgb, area: (u32, u32)) -> Rgb {
     }
 }
 
-/// Ordner für Bilder oder Videos des Nutzers
+/// The user's folder for pictures or videos
 fn user_dir(kind: &str) -> PathBuf {
     let home = std::env::home_dir().unwrap_or_else(|| "/".into());
     let out = Command::new("xdg-user-dir").arg(kind).output().ok();
@@ -211,7 +201,7 @@ impl App {
         style(&ctx);
         let listener = wayland_display(cc).and_then(|display| {
             let (tx, ctx) = (tx.clone(), ctx.clone());
-            // SAFETY: Die Verbindung gehört dem Fenster, on_exit beendet den Listener vorher
+            // SAFETY: the window owns the connection, on_exit stops the listener before it goes
             unsafe {
                 dnd::Listener::new(display, move |e| {
                     _ = match e {
@@ -258,7 +248,7 @@ impl App {
         app
     }
 
-    /// Arbeit im Hintergrund, das Ergebnis kommt als Nachricht zurück
+    /// Works in the background, the result comes back as a message
     fn background(&self, job: impl FnOnce() -> Msg + Send + 'static) {
         let (tx, ctx) = (self.tx.clone(), self.ctx.clone());
         std::thread::spawn(move || {
@@ -275,7 +265,7 @@ impl App {
         self.media.as_ref().is_some_and(|m| m.is_video)
     }
 
-    /// Kurz warten, damit nicht jeder Zwischenwert eines Reglers berechnet wird
+    /// Wait a moment so not every step of a slider is computed
     fn changed(&mut self) {
         self.due = Some(Instant::now() + Duration::from_millis(100));
     }
@@ -305,9 +295,9 @@ impl App {
                 exts.extend([(*e).to_owned(), e.to_uppercase()]);
             }
             let mut d = rfd::FileDialog::new()
-                .set_title("Bild oder Video öffnen")
-                .add_filter("Bilder und Videos", &exts)
-                .add_filter("Alle Dateien", &["*"]);
+                .set_title(&texts().dlg_open)
+                .add_filter(&texts().filter_media, &exts)
+                .add_filter(&texts().filter_all, &["*"]);
             if let Some(dir) = dir {
                 d = d.set_directory(dir);
             }
@@ -315,7 +305,8 @@ impl App {
         });
     }
 
-    fn formats(&self) -> &'static [(&'static str, &'static str)] {
+    /// Extensions offered for the current file
+    fn formats(&self) -> &'static [&'static str] {
         if self.is_video() {
             &VIDEO_FORMATS
         } else {
@@ -328,7 +319,7 @@ impl App {
         if self.file_dialog {
             return;
         }
-        let (label, ext) = self.formats()[self.format];
+        let ext = self.formats()[self.format];
         let kind = if m.is_video { "VIDEOS" } else { "PICTURES" };
         let stem = m
             .path
@@ -340,10 +331,10 @@ impl App {
         self.file_dialog = true;
         self.background(move || {
             let picked = rfd::FileDialog::new()
-                .set_title("Speichern unter")
+                .set_title(&texts().dlg_save)
                 .set_directory(user_dir(kind))
                 .set_file_name(format!("{stem}_ascii.{ext}"))
-                .add_filter(label, &[ext])
+                .add_filter(format_name(ext), &[ext])
                 .save_file();
             picked.map_or(Msg::DialogClosed, Msg::SaveTo)
         });
@@ -361,17 +352,16 @@ impl App {
         };
         if !allowed.contains(&media::extension(&out).as_str()) {
             out.as_mut_os_string()
-                .push(format!(".{}", self.formats()[self.format].1));
-            // Nach diesem Namen hat der Dateidialog nicht gefragt
+                .push(format!(".{}", self.formats()[self.format]));
+            // The file dialog did not ask about this name
             if out.exists() {
                 let name = out
                     .file_name()
                     .unwrap_or_default()
                     .to_string_lossy()
                     .into_owned();
-                self.dialog = Some(Dialog::Error(format!(
-                    "„{name}“ gibt es schon. Bitte einen anderen Namen wählen."
-                )));
+                let text = texts().err_exists.replace("{name}", &name);
+                self.dialog = Some(Dialog::Error(text));
                 return;
             }
         }
@@ -422,7 +412,7 @@ impl App {
         }
         let mut s = self.form.settings();
         let size = fit(m.width, m.height, self.view);
-        // Nur so groß rechnen, wie die Vorschau es braucht
+        // Render only as large as the preview needs
         s.width = s.width.min((size.0 as u32 * 3 / 2).max(480));
         let original = self.original.then_some(size);
         self.due = None;
@@ -437,7 +427,7 @@ impl App {
 
     fn pause(&mut self) {
         if self.player.take().is_some() {
-            // Angehaltenes Bild in voller Qualität
+            // Paused frame in full quality
             self.due = Some(Instant::now());
         }
     }
@@ -494,7 +484,7 @@ impl App {
                         self.due = Some(Instant::now());
                     }
                     Err(e) => {
-                        let text = format!("Die Datei konnte nicht geöffnet werden.\n\n{e}");
+                        let text = format!("{}\n\n{e}", texts().err_open);
                         self.dialog = Some(Dialog::Error(text));
                     }
                 }
@@ -509,14 +499,14 @@ impl App {
                             self.film = None;
                         }
                     }
-                    Err(e) => self.say(format!("Vorschau nicht möglich: {e}")),
+                    Err(e) => self.say(format!("{}: {e}", texts().err_preview)),
                 }
             }
             Msg::Text(Ok(t)) => {
                 self.ctx.copy_text(t);
-                self.say("Text in die Zwischenablage kopiert");
+                self.say(&texts().copied);
             }
-            Msg::Text(Err(e)) => self.say(format!("Kopieren nicht möglich: {e}")),
+            Msg::Text(Err(e)) => self.say(format!("{}: {e}", texts().err_copy)),
             Msg::SaveTo(p) => {
                 self.file_dialog = false;
                 self.save(p);
@@ -527,15 +517,15 @@ impl App {
                     self.ctx.send_viewport_cmd(ViewportCommand::Close);
                     return;
                 }
-                // Eine offene Frage zum Beenden hat sich erledigt
+                // An open question about quitting is moot now
                 self.dialog = None;
                 match r {
                     Ok(p) => self.dialog = Some(Dialog::Saved(p)),
                     Err(media::Error::Cancelled) => {
-                        self.say("Abgebrochen, es wurde nichts gespeichert");
+                        self.say(&texts().cancelled);
                     }
                     Err(e) => {
-                        let text = format!("Speichern hat nicht geklappt.\n\n{e}");
+                        let text = format!("{}\n\n{e}", texts().err_save);
                         self.dialog = Some(Dialog::Error(text));
                     }
                 }
@@ -549,7 +539,7 @@ impl App {
         while let Ok(msg) = self.rx.try_recv() {
             self.receive(msg);
         }
-        // Unter X11 meldet egui die Dateien selbst
+        // Under X11 egui reports the files itself
         let dropped = self
             .ctx
             .input(|i| i.raw.dropped_files.first().map(|f| f.path().to_owned()));
@@ -561,7 +551,7 @@ impl App {
             if now < due {
                 self.ctx.request_repaint_after(due - now);
             } else if self.player.is_some() {
-                self.play(); // mit neuen Einstellungen an derselben Stelle weiter
+                self.play(); // continue at the same position with the new settings
             } else if !self.rendering && self.media.is_some() {
                 self.due = None;
                 self.start_preview();
@@ -579,7 +569,7 @@ impl App {
                                 Some(self.ctx.load_texture("film", color, TextureOptions::LINEAR));
                         }
                     }
-                    // Hat der Nutzer gerade gesprungen, gilt seine Stelle
+                    // If the user has just jumped, their position wins
                     if self.due.is_none() {
                         self.time = t;
                     }
@@ -588,7 +578,7 @@ impl App {
                     let jumped = self.due.is_some();
                     self.pause();
                     if let Some(e) = err {
-                        self.say(format!("Wiedergabe nicht möglich: {e}"));
+                        self.say(format!("{}: {e}", texts().err_play));
                     } else if !jumped {
                         self.time = self.media.as_ref().map_or(0.0, Media::last);
                     }
@@ -607,7 +597,8 @@ impl App {
 
     fn preview(&mut self, ui: &mut egui::Ui) {
         let (rect, response) = ui.allocate_exact_size(ui.available_size(), Sense::click());
-        response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Vorschau"));
+        response
+            .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &texts().preview));
         let ppp = ui.ctx().pixels_per_point();
         let view = (
             (rect.width() * ppp).max(2.0) as u32,
@@ -628,7 +619,7 @@ impl App {
         if let Some(t) = self.film.as_ref().or(still) {
             let size = t.resolution_vec2();
             let k = (rect.width() / size.x).min(rect.height() / size.y);
-            // Auf ganze Pixel legen, sonst werden die Zeichen unscharf
+            // Align to whole pixels, otherwise the characters get blurry
             let min = rect.center() - size * k / 2.0;
             let min = egui::pos2((min.x * ppp).round() / ppp, (min.y * ppp).round() / ppp);
             let uv = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
@@ -641,11 +632,11 @@ impl App {
         }
         let hover = self.hover || self.ctx.input(|i| !i.raw.hovered_files.is_empty());
         let hint = if hover {
-            "Zum Öffnen loslassen"
+            texts().release.as_str()
         } else if self.opening {
-            "Wird geöffnet …"
+            &texts().opening
         } else if self.media.is_none() {
-            "Bild oder Video hierher ziehen\noder klicken, um eine Datei zu öffnen"
+            &texts().drop_hint
         } else {
             ""
         };
@@ -682,9 +673,9 @@ impl App {
         ui.add_enabled_ui(self.work.is_none(), |ui| {
             ui.horizontal(|ui| {
                 let text = if self.player.is_some() {
-                    "Pause"
+                    &texts().pause
                 } else {
-                    "Abspielen"
+                    &texts().play
                 };
                 if ui
                     .add(egui::Button::new(text).min_size(vec2(90.0, 28.0)))
@@ -692,20 +683,20 @@ impl App {
                 {
                     self.toggle_play();
                 }
-                let right = if m.has_audio { 245.0 } else { 100.0 };
+                let right = if m.has_audio { 240.0 } else { 100.0 };
                 ui.spacing_mut().slider_width = (ui.available_width() - right).max(60.0);
                 let r = ui.add(egui::Slider::new(&mut self.time, 0.0..=m.last()).show_value(false));
-                r.widget_info(|| egui::WidgetInfo::slider(true, self.time, "Stelle im Video"));
+                r.widget_info(|| egui::WidgetInfo::slider(true, self.time, &texts().position));
                 if r.changed() {
                     self.changed();
                 }
                 ui.label(format!("{} / {}", clock(self.time), clock(m.duration)));
                 if m.has_audio {
-                    ui.label("Ton");
+                    speaker(ui).on_hover_text(&texts().sound);
                     ui.spacing_mut().slider_width = 90.0;
                     let r = ui.add(egui::Slider::new(&mut self.volume, 0..=100).show_value(false));
                     r.widget_info(|| {
-                        egui::WidgetInfo::slider(true, self.volume.into(), "Lautstärke")
+                        egui::WidgetInfo::slider(true, self.volume.into(), &texts().sound)
                     });
                     self.shared_volume.store(self.volume, Relaxed);
                 }
@@ -714,91 +705,67 @@ impl App {
     }
 
     fn form(&mut self, ui: &mut egui::Ui) {
+        let t = texts();
         let f = &mut self.form;
         let before = f.clone();
-        let combo = |ui: &mut egui::Ui, label: &str, names: &[&str], i: &mut usize| {
-            let l = ui.label(label);
-            egui::ComboBox::from_id_salt(label)
-                .width(ui.available_width())
-                .selected_text(names[*i])
-                .show_ui(ui, |ui| {
-                    for (n, name) in names.iter().enumerate() {
-                        ui.selectable_value(i, n, *name);
-                    }
-                })
-                .response
-                .labelled_by(l.id);
-            ui.end_row();
-        };
-        let slider = |ui: &mut egui::Ui, label: &str, v: &mut i32| {
-            let l = ui.label(label);
-            let r = ui.add(egui::Slider::new(v, -100..=100).show_value(false));
-            if r.labelled_by(l.id)
-                .on_hover_text("Doppelklick: zurücksetzen")
-                .double_clicked()
-            {
-                *v = 0;
-            }
-            ui.end_row();
-        };
-        egui::Grid::new("form")
-            .num_columns(2)
-            .spacing([10.0, 10.0])
-            .show(ui, |ui| {
-                let l = ui.label("Zeichen pro Zeile");
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().slider_width = 147.0;
-                    ui.add(egui::Slider::new(&mut f.cols, 40..=400).show_value(false))
-                        .labelled_by(l.id);
-                    let field = egui::DragValue::new(&mut f.cols)
-                        .range(40..=400)
-                        .update_while_editing(false);
-                    ui.add_sized([50.0, 24.0], field)
-                        .labelled_by(l.id)
-                        .on_hover_text(
-                            "Anklicken und Zahl von 40 bis 400 eintippen, mehr = feiner",
-                        );
-                });
-                ui.end_row();
-                ui.spacing_mut().slider_width = 205.0;
-                let names: Vec<&str> = CHARSETS
-                    .iter()
-                    .map(|c| c.0)
-                    .chain(["Eigene Zeichen"])
-                    .collect();
-                combo(ui, "Zeichensatz", &names, &mut f.charset);
-                if f.charset == CHARSETS.len() {
-                    let l = ui.label("Eigene Zeichen");
-                    ui.add(egui::TextEdit::singleline(&mut f.own).desired_width(f32::INFINITY))
-                        .labelled_by(l.id);
-                    ui.end_row();
-                }
-                combo(ui, "Farbe", &COLORS, &mut f.color);
-                if f.color == COLORS.len() - 1 {
-                    ui.label("Farbton");
-                    ui.color_edit_button_srgb(&mut f.custom);
-                    ui.end_row();
-                }
-                let mut bg = usize::from(f.light);
-                combo(ui, "Hintergrund", &["Schwarz", "Weiß"], &mut bg);
-                f.light = bg == 1;
-                slider(ui, "Helligkeit", &mut f.brightness);
-                slider(ui, "Kontrast", &mut f.contrast);
-                combo(ui, "Ausgabebreite", &WIDTHS.map(|w| w.0), &mut f.width);
+        row(ui, &t.columns, |ui, label| {
+            ui.spacing_mut().slider_width = ui.available_width() - 58.0;
+            ui.add(egui::Slider::new(&mut f.cols, 40..=400).show_value(false))
+                .labelled_by(label);
+            let field = egui::DragValue::new(&mut f.cols)
+                .range(40..=400)
+                .update_while_editing(false);
+            ui.add_sized([50.0, 24.0], field)
+                .labelled_by(label)
+                .on_hover_text(&t.columns_hint);
+        });
+        let names = [
+            &t.cs_standard,
+            &t.cs_detailed,
+            &t.cs_blocks,
+            &t.cs_binary,
+            &t.cs_own,
+        ];
+        combo(ui, &t.charset, &names, &mut f.charset);
+        if f.charset == CHARSETS.len() {
+            row(ui, &t.cs_own, |ui, label| {
+                ui.add(egui::TextEdit::singleline(&mut f.own).desired_width(f32::INFINITY))
+                    .labelled_by(label);
             });
+        }
+        let names = [&t.c_original, &t.c_bw, &t.c_green, &t.c_amber, &t.c_own];
+        combo(ui, &t.color, &names, &mut f.color);
+        if f.color == names.len() - 1 {
+            row(ui, &t.shade, |ui, _| {
+                ui.color_edit_button_srgb(&mut f.custom)
+            });
+        }
+        let mut bg = usize::from(f.light);
+        combo(ui, &t.background, &[&t.black, &t.white], &mut bg);
+        f.light = bg == 1;
+        for (name, value) in [
+            (&t.brightness, &mut f.brightness),
+            (&t.contrast, &mut f.contrast),
+        ] {
+            row(ui, name, |ui, label| {
+                ui.spacing_mut().slider_width = ui.available_width();
+                let slider = egui::Slider::new(value, -100..=100).show_value(false);
+                let r = ui.add(slider).labelled_by(label);
+                if r.on_hover_text(&t.reset_hint).double_clicked() {
+                    *value = 0;
+                }
+            });
+        }
+        combo(ui, &t.width, &WIDTHS.map(|w| w.0), &mut f.width);
         ui.add_space(4.0);
-        ui.checkbox(&mut f.auto, "Kontrast automatisch anpassen");
-        ui.checkbox(&mut f.invert, "Hell und dunkel tauschen");
+        ui.checkbox(&mut f.auto, &t.auto);
+        ui.checkbox(&mut f.invert, &t.invert);
         let mut changed = *f != before;
-        if ui
-            .checkbox(&mut self.original, "Original in der Vorschau zeigen")
-            .changed()
-            && self.player.is_some()
-        {
+        if ui.checkbox(&mut self.original, &t.show_original).changed() && self.player.is_some() {
             changed = true;
         }
         ui.add_space(4.0);
-        if ui.button("Einstellungen zurücksetzen").clicked() {
+        if ui.button(&t.reset).clicked() {
             let custom = self.form.custom;
             self.form = Form {
                 custom,
@@ -811,6 +778,29 @@ impl App {
         }
     }
 
+    fn language(&self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            globe(ui).on_hover_text(&texts().language);
+            let mut index = lang::current();
+            let r = egui::ComboBox::from_id_salt("language")
+                .width(ui.available_width())
+                .height(520.0)
+                .selected_text(LANGUAGES[index].1)
+                .show_ui(ui, |ui| {
+                    for (i, l) in LANGUAGES.iter().enumerate() {
+                        ui.selectable_value(&mut index, i, l.1);
+                    }
+                });
+            r.response.widget_info(|| {
+                egui::WidgetInfo::labeled(egui::Role::ComboBox, true, &texts().language)
+            });
+            if index != lang::current() {
+                lang::set(index);
+                lang::save();
+            }
+        });
+    }
+
     fn output(&mut self, ui: &mut egui::Ui) {
         let video = self.is_video();
         let ready = self.media.is_some() && self.work.is_none();
@@ -818,7 +808,10 @@ impl App {
         if let Some(w) = &self.work {
             if w.video {
                 let done = w.progress.load(Relaxed) as f32 / 1000.0;
-                if ui.add_sized(wide, egui::Button::new("Abbrechen")).clicked() {
+                if ui
+                    .add_sized(wide, egui::Button::new(&texts().cancel))
+                    .clicked()
+                {
                     w.cancel.store(true, Relaxed);
                 }
                 ui.add(egui::ProgressBar::new(done).text(format!("{:.0} %", done * 100.0)));
@@ -828,9 +821,9 @@ impl App {
         }
         ui.add_enabled_ui(ready, |ui| {
             let text = if video {
-                "ASCII-Video speichern …"
+                &texts().save_video
             } else {
-                "ASCII-Bild speichern …"
+                &texts().save_image
             };
             let text = RichText::new(text).strong().color(Color32::WHITE);
             let button = egui::Button::new(text).fill(Color32::from_rgb(0, 122, 58));
@@ -838,22 +831,22 @@ impl App {
                 self.ask_save();
             }
             let text = if video {
-                "Dieses Bild als Text kopieren"
+                &texts().copy_frame
             } else {
-                "Als Text kopieren"
+                &texts().copy_text
             };
             if ui.add_sized(wide, egui::Button::new(text)).clicked() {
                 self.copy_text();
             }
             ui.horizontal(|ui| {
-                let l = ui.label("Format");
+                let l = ui.label(&texts().format);
                 let formats = self.formats();
                 egui::ComboBox::from_id_salt("format")
                     .width(ui.available_width())
-                    .selected_text(formats[self.format].0)
+                    .selected_text(format_name(formats[self.format]))
                     .show_ui(ui, |ui| {
                         for (i, f) in formats.iter().enumerate() {
-                            ui.selectable_value(&mut self.format, i, f.0);
+                            ui.selectable_value(&mut self.format, i, format_name(f));
                         }
                     })
                     .response
@@ -867,7 +860,7 @@ impl App {
         let wide = vec2(ui.available_width(), 30.0);
         ui.add_enabled_ui(free && !self.opening, |ui| {
             if ui
-                .add_sized(wide, egui::Button::new("Datei öffnen …"))
+                .add_sized(wide, egui::Button::new(&texts().open_file))
                 .clicked()
             {
                 self.choose();
@@ -876,20 +869,19 @@ impl App {
         ui.add_space(4.0);
         match &self.media {
             None => {
-                ui.label("Noch keine Datei geöffnet");
+                ui.label(&texts().no_file);
             }
             Some(m) => {
                 let name = m.path.file_name().unwrap_or_default().to_string_lossy();
                 ui.add(egui::Label::new(RichText::new(name).strong()).truncate());
-                let mut text = format!("{} × {}", m.width, m.height);
-                text = if m.is_video {
-                    format!(
-                        "Video, {text}, {} Bilder/s",
-                        (m.fps * 100.0).round() / 100.0
-                    )
+                let size = format!("{} × {}", m.width, m.height);
+                let text = if m.is_video {
+                    let fps = ((m.fps * 100.0).round() / 100.0).to_string();
+                    texts().video_info.replace("{fps}", &fps)
                 } else {
-                    format!("Bild, {text}")
+                    texts().image_info.clone()
                 };
+                let text = text.replace("{size}", &size);
                 ui.label(text);
             }
         }
@@ -931,29 +923,29 @@ impl App {
                     close = ui.button("OK").clicked();
                 }
                 Dialog::Saved(path) => {
-                    ui.label(RichText::new("Gespeichert").strong());
+                    ui.label(RichText::new(&texts().saved).strong());
                     ui.label(path.display().to_string());
                     ui.add_space(10.0);
                     ui.horizontal(|ui| {
                         close = ui.button("OK").clicked();
-                        if ui.button("Öffnen").clicked() {
+                        if ui.button(&texts().open).clicked() {
                             show_file(path);
                             close = true;
                         }
                     });
                 }
                 Dialog::Quit => {
-                    ui.label("Die Umwandlung läuft noch. Abbrechen und beenden?");
+                    ui.label(&texts().quit_ask);
                     ui.add_space(10.0);
                     ui.horizontal(|ui| {
-                        if ui.button("Abbrechen und beenden").clicked() {
+                        if ui.button(&texts().quit_yes).clicked() {
                             if let Some(w) = &self.work {
                                 w.cancel.store(true, Relaxed);
                             }
-                            self.quitting = true; // erst aufräumen, dann schließen
+                            self.quitting = true; // clean up first, then close
                             close = true;
                         }
-                        close |= ui.button("Weiter umwandeln").clicked();
+                        close |= ui.button(&texts().quit_no).clicked();
                     });
                 }
             }
@@ -961,6 +953,87 @@ impl App {
         if close || modal.should_close() {
             self.dialog = None;
         }
+    }
+}
+
+/// Settings row with a label column of fixed width, long labels wrap
+fn row<R>(ui: &mut egui::Ui, label: &str, add: impl FnOnce(&mut egui::Ui, egui::Id) -> R) -> R {
+    ui.horizontal(|ui| {
+        let size = vec2(130.0, 24.0);
+        let layout = Layout::left_to_right(Align::Center);
+        let label = ui.allocate_ui_with_layout(size, layout, |ui| {
+            ui.set_width(size.x);
+            ui.add(egui::Label::new(label).wrap()).id
+        });
+        add(ui, label.inner)
+    })
+    .inner
+}
+
+fn combo(ui: &mut egui::Ui, label: &str, names: &[impl AsRef<str>], i: &mut usize) {
+    row(ui, label, |ui, id| {
+        egui::ComboBox::from_id_salt(id)
+            .width(ui.available_width())
+            .selected_text(names[*i].as_ref())
+            .show_ui(ui, |ui| {
+                for (n, name) in names.iter().enumerate() {
+                    ui.selectable_value(i, n, name.as_ref());
+                }
+            })
+            .response
+            .labelled_by(id);
+    });
+}
+
+// The interface font has no emoji, so these two symbols are drawn
+
+fn globe(ui: &mut egui::Ui) -> egui::Response {
+    let (rect, response) = ui.allocate_exact_size(vec2(20.0, 20.0), Sense::hover());
+    let line = egui::Stroke::new(1.3, ui.visuals().text_color());
+    let (c, r) = (rect.center(), 8.0);
+    let paint = ui.painter();
+    paint.circle_stroke(c, r, line);
+    paint.add(egui::epaint::EllipseShape::stroke(
+        c,
+        vec2(r * 0.45, r),
+        line,
+    ));
+    paint.hline(c.x - r..=c.x + r, c.y, line);
+    response
+}
+
+fn speaker(ui: &mut egui::Ui) -> egui::Response {
+    let (rect, response) = ui.allocate_exact_size(vec2(20.0, 20.0), Sense::hover());
+    let color = ui.visuals().text_color();
+    let c = rect.center();
+    let paint = ui.painter();
+    let body = egui::Rect::from_min_max(c + vec2(-8.0, -3.0), c + vec2(-3.0, 3.0));
+    paint.rect_filled(body, 0.0, color);
+    let cone = [(-5.0, 0.0), (1.0, -6.5), (1.0, 6.5)].map(|(x, y)| c + vec2(x, y));
+    paint.add(egui::Shape::convex_polygon(
+        cone.into(),
+        color,
+        egui::Stroke::NONE,
+    ));
+    for r in [4.0f32, 7.5] {
+        let arc = (-5..=5).map(|i| c + vec2(1.0, 0.0) + r * egui::Vec2::angled(i as f32 * 0.17));
+        paint.add(egui::Shape::line(
+            arc.collect(),
+            egui::Stroke::new(1.3, color),
+        ));
+    }
+    response
+}
+
+fn format_name(ext: &str) -> String {
+    let t = texts();
+    match ext {
+        "txt" => t.f_text.clone(),
+        "mp4" => t.f_mp4.clone(),
+        "gif" => t.f_gif.clone(),
+        "png" => t.f_image.replace("{f}", "PNG"),
+        "jpg" => t.f_image.replace("{f}", "JPEG"),
+        _ => t.f_image.replace("{f}", "WebP"),
     }
 }
 
@@ -1000,10 +1073,11 @@ impl eframe::App for App {
 
     fn ui(&mut self, ui: &mut egui::Ui, _: &mut eframe::Frame) {
         egui::Panel::right("side")
-            .exact_size(350.0)
+            .exact_size(385.0)
             .resizable(false)
             .show(ui, |ui| {
                 ui.add_space(4.0);
+                self.language(ui);
                 self.side(ui);
             });
         if self.is_video() {
@@ -1026,12 +1100,13 @@ impl eframe::App for App {
 }
 
 pub fn run(file: Option<PathBuf>) -> Result<(), String> {
+    lang::load();
     let icon = eframe::icon_data::from_png_bytes(include_bytes!("../assets/asciimera.png"));
     let viewport = egui::ViewportBuilder::default()
         .with_title(NAME)
         .with_app_id("asciimera")
-        .with_inner_size([1180.0, 760.0])
-        .with_min_inner_size([760.0, 520.0])
+        .with_inner_size([1220.0, 800.0])
+        .with_min_inner_size([800.0, 560.0])
         .with_icon(icon.unwrap_or_default());
     let options = eframe::NativeOptions {
         viewport,
@@ -1042,5 +1117,5 @@ pub fn run(file: Option<PathBuf>) -> Result<(), String> {
         options,
         Box::new(|cc| Ok(Box::new(App::new(cc, file)))),
     )
-    .map_err(|e| format!("Fenster lässt sich nicht öffnen: {e}"))
+    .map_err(|e| format!("The window cannot be opened: {e}"))
 }

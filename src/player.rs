@@ -1,4 +1,4 @@
-//! Wiedergabe des ASCII-Videos, das Bild richtet sich nach dem Ton.
+//! Plays the ASCII video, the picture follows the sound.
 use std::collections::VecDeque;
 use std::io::Read;
 use std::process::Stdio;
@@ -18,12 +18,12 @@ struct State {
     eof: bool,
     error: Option<String>,
     stopped: bool,
-    /// Uhr läuft (Puffer war einmal voll und ist nicht leergelaufen)
+    /// Clock is running (buffer has been filled and has not run dry)
     running: bool,
-    /// Zeit, zu der die Uhr zuletzt gestellt wurde
+    /// Time the clock was last set to
     time: f64,
     set_at: Option<Instant>,
-    /// Ton stellt die Uhr
+    /// Sound sets the clock
     sound: bool,
 }
 
@@ -48,11 +48,11 @@ struct Shared {
 }
 
 pub enum Tick {
-    /// Nichts Neues
+    /// Nothing new
     Wait,
-    /// Neues Bild und seine Zeit im Video
+    /// New frame and its time in the video
     Frame(Rgb, f64),
-    /// Zu Ende, eventuell mit Fehler
+    /// Finished, possibly with an error
     End(Option<String>),
 }
 
@@ -64,7 +64,7 @@ pub struct Player {
     now: f64,
 }
 
-/// Lautstärke 0..=100, wird von allen Läufen geteilt
+/// Volume 0..=100, shared by all runs
 pub type Volume = Arc<AtomicU32>;
 
 impl Player {
@@ -96,7 +96,7 @@ impl Player {
             std::thread::spawn(move || {
                 sound(&sh, &m, start, &volume);
                 let mut st = sh.state.lock().unwrap();
-                // Uhr läuft ohne Ton nahtlos weiter
+                // The clock continues seamlessly without sound
                 let now = st.now();
                 st.sound = false;
                 st.set(now);
@@ -140,7 +140,7 @@ impl Player {
                     return Tick::End(st.error.take());
                 }
             } else if self.now > self.shown + 0.3 {
-                // Umwandlung kommt nicht nach: anhalten und puffern
+                // Conversion cannot keep up: stop and buffer
                 st.running = false;
                 st.time = self.shown;
                 self.now = self.shown;
@@ -221,7 +221,7 @@ fn sound(sh: &Shared, media: &Media, start: f64, volume: &AtomicU32) {
     let Ok(mut child) = child else {
         return;
     };
-    let mut pipe = child.stdout.take().expect("Ausgabe ist umgeleitet");
+    let mut pipe = child.stdout.take().expect("output is piped");
     let mut buf = vec![0u8; audio::BYTES / 50]; // 20 ms
     let mut written = 0usize;
     while pipe.read_exact(&mut buf).is_ok() {
@@ -234,7 +234,7 @@ fn sound(sh: &Shared, media: &Media, start: f64, volume: &AtomicU32) {
             break;
         }
         drop(st);
-        // Quadratisch wirkt der Regler fürs Ohr gleichmäßiger
+        // Squaring makes the slider sound more even
         let v = (volume.load(Relaxed) as f32 / 100.0).powi(2);
         for s in buf.chunks_exact_mut(2) {
             let x = f32::from(i16::from_le_bytes([s[0], s[1]])) * v;
@@ -252,7 +252,7 @@ fn sound(sh: &Shared, media: &Media, start: f64, volume: &AtomicU32) {
     }
     _ = child.kill();
     _ = child.wait();
-    // Den Rest im Puffer noch zu Ende spielen
+    // Let the rest of the buffer play out
     if !sh.stop.load(Relaxed) {
         std::thread::sleep(Duration::from_secs_f64(out.latency().min(0.5)));
     }

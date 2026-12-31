@@ -1,4 +1,4 @@
-//! Umwandlung von Pixeln in Zeichen, ohne Dateien und Oberfläche.
+//! Turns pixels into characters, without files or interface.
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, Mutex};
 
@@ -6,34 +6,32 @@ use ab_glyph::{Font, FontRef, PxScale, ScaleFont, point};
 use rayon::prelude::*;
 
 const FONT: &[u8] = include_bytes!("../assets/LiberationMono-Bold.ttf");
-/// Zeilenhöhe im Verhältnis zur Zeichenbreite
+/// Line height relative to character width
 const LINE: f64 = 1.7;
 
-pub const CHARSETS: [(&str, &str); 4] = [
-    ("Standard", " .:-=+*#%@"),
-    (
-        "Detailliert",
-        " .'`^\",:;Il!i><~+_-?][}{1)(|/tfjrxnuvczXYUJCLQ0OZmwqpdbkhao*#MW&8%B@$",
-    ),
-    ("Blöcke", " ░▒▓█"),
-    ("Binär (0 und 1)", " 01"),
+/// Standard, detailed, blocks, binary
+pub const CHARSETS: [&str; 4] = [
+    " .:-=+*#%@",
+    " .'`^\",:;Il!i><~+_-?][}{1)(|/tfjrxnuvczXYUJCLQ0OZmwqpdbkhao*#MW&8%B@$",
+    " ░▒▓█",
+    " 01",
 ];
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Settings {
     pub cols: u32,
     pub charset: String,
-    /// None = Originalfarben
+    /// None = original colors
     pub color: Option<[u8; 3]>,
     pub light_bg: bool,
     pub invert: bool,
-    /// Kontrast automatisch spreizen
+    /// Stretch contrast automatically
     pub auto: bool,
     /// -100..=100
     pub brightness: i32,
     /// -100..=100
     pub contrast: i32,
-    /// ungefähre Ausgabebreite in Pixeln
+    /// approximate output width in pixels
     pub width: u32,
 }
 
@@ -41,7 +39,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             cols: 160,
-            charset: CHARSETS[0].1.into(),
+            charset: CHARSETS[0].into(),
             color: None,
             light_bg: false,
             invert: false,
@@ -53,7 +51,7 @@ impl Default for Settings {
     }
 }
 
-/// RGB-Bild mit 8 Bit pro Kanal
+/// RGB image with 8 bits per channel
 #[derive(Clone, Debug, PartialEq)]
 pub struct Rgb {
     pub w: usize,
@@ -61,7 +59,7 @@ pub struct Rgb {
     pub data: Vec<u8>,
 }
 
-/// Zeichen nach Deckung sortiert
+/// Characters sorted by coverage
 pub struct Glyphs {
     pub chars: Vec<char>,
     tiles: Vec<Vec<u8>>,
@@ -77,7 +75,7 @@ fn cell_height(cell_w: u32) -> u32 {
 
 fn draw_tile(font: &FontRef, c: char, cell_w: u32, cell_h: u32) -> Vec<u8> {
     let (w, h) = (cell_w as usize, cell_h as usize);
-    // Flächig zeichnen, damit zwischen den Blöcken keine Lücken entstehen
+    // Fill the whole cell so there are no gaps between blocks
     let block = match c {
         '░' => Some(64),
         '▒' => Some(128),
@@ -126,7 +124,7 @@ pub fn glyphs(charset: &str, cell_w: u32) -> Arc<Glyphs> {
     } else if chars.len() == 1 {
         chars.insert(0, ' ');
     }
-    let font = FontRef::try_from_slice(FONT).expect("eingebaute Schrift ist gültig");
+    let font = FontRef::try_from_slice(FONT).expect("built-in font is valid");
     let cell_h = cell_height(cell_w);
     let mut all: Vec<(char, Vec<u8>, f32)> = chars
         .into_iter()
@@ -160,7 +158,7 @@ pub struct Grid {
     pub cell_h: u32,
 }
 
-/// Raster für ein Bild dieser Größe
+/// Grid for an image of this size
 pub fn grid(width: u32, height: u32, s: &Settings) -> Grid {
     let cols = s.cols.max(1);
     let cell_w = ((f64::from(s.width) / f64::from(cols)).round() as u32).max(3);
@@ -178,7 +176,7 @@ fn luma(p: &[u8]) -> f32 {
     (f32::from(p[0]) * 0.2126 + f32::from(p[1]) * 0.7152 + f32::from(p[2]) * 0.0722) / 255.0
 }
 
-/// Schwarz- und Weißpunkt (0..1)
+/// Black and white point (0..1)
 pub type Levels = (f32, f32);
 
 pub fn find_levels(cells: &Rgb, s: &Settings) -> Levels {
@@ -191,19 +189,19 @@ pub fn find_levels(cells: &Rgb, s: &Settings) -> Levels {
         *l.select_nth_unstable_by(i, f32::total_cmp).1
     };
     let (lo, hi) = (at(0.01), at(0.99));
-    // Fast einfarbige Bilder nicht übertreiben
+    // Do not exaggerate nearly uniform images
     let hi = (hi + (0.25 - (hi - lo)).max(0.0)).min(1.0);
     (lo.min(hi - 0.25).max(0.0), hi)
 }
 
-/// Zeitlich geglättete Werte, damit Videos nicht flackern
+/// Values smoothed over time so videos do not flicker
 pub fn smooth_levels(old: Option<Levels>, new: Levels) -> Levels {
     old.map_or(new, |o| {
         (o.0 + (new.0 - o.0) * 0.15, o.1 + (new.1 - o.1) * 0.15)
     })
 }
 
-/// Bildet einen Bildpunkt auf das Zeichen mit der nächstliegenden Deckung ab
+/// Maps a pixel to the character with the closest coverage
 fn glyph_index(g: &Glyphs, s: &Settings, levels: Levels, p: &[u8]) -> usize {
     let c = s.contrast as f32;
     let k = 1.0 + if c > 0.0 { c / 50.0 } else { c / 125.0 };
@@ -220,7 +218,7 @@ fn glyph_index(g: &Glyphs, s: &Settings, levels: Levels, p: &[u8]) -> usize {
     }
 }
 
-/// Zellfarben (ein Pixel pro Zeichen) in das fertige Bild umwandeln
+/// Turns cell colors (one pixel per character) into the final image
 pub fn render(cells: &Rgb, s: &Settings, cell_w: u32, levels: Levels) -> Rgb {
     let g = glyphs(&s.charset, cell_w);
     let (cw, ch) = (cell_w as usize, cell_height(cell_w) as usize);
@@ -238,7 +236,7 @@ pub fn render(cells: &Rgb, s: &Settings, cell_w: u32, levels: Levels) -> Rgb {
                 if s.light_bg {
                     return [p[0], p[1], p[2]];
                 }
-                // Zeichen decken nur einen Teil der Fläche: Farben aufhellen
+                // Characters cover only part of the area: brighten the colors
                 let peak = f32::from(p[0].max(p[1]).max(p[2]).max(1));
                 let k = (peak / 255.0 / levels.1).min(1.0).powf(0.4) * 255.0 / peak;
                 [0, 1, 2].map(|i| (f32::from(p[i]) * k).min(255.0) as u8)
@@ -273,7 +271,7 @@ fn weights(from: usize, to: usize) -> Vec<(usize, Vec<f32>)> {
         .collect()
 }
 
-/// Größe ändern, jeder Zielpunkt ist der Mittelwert seiner Fläche
+/// Resizes, every target pixel is the mean of its area
 pub fn resize(src: &Rgb, w: usize, h: usize) -> Rgb {
     let (w, h) = (w.max(1), h.max(1));
     if (w, h) == (src.w, src.h) {
