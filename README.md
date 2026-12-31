@@ -1,9 +1,9 @@
-# Zeichenkino
+# Pixel2Ascii
 
-Wandelt Bilder in ASCII-Bilder und Videos in ASCII-Videos um. Die App selbst heißt **ASCII-Wandler**
-und läuft unter Linux (x86_64) als einzelne AppImage-Datei.
+Wandelt Bilder in ASCII-Bilder und Videos in ASCII-Videos um. Die App läuft unter Linux (x86_64)
+als einzelne AppImage-Datei.
 
-![ASCII-Wandler spielt ein Testvideo als ASCII ab](docs/screenshot.png)
+![Pixel2Ascii spielt ein Testvideo als ASCII ab](docs/screenshot.png)
 
 ## Funktionen
 
@@ -15,19 +15,19 @@ und läuft unter Linux (x86_64) als einzelne AppImage-Datei.
 
 ## Herunterladen
 
-Das fertige AppImage liegt unter [Releases](https://github.com/AxolotLP/zeichenkino/releases/latest).
+Das fertige AppImage liegt unter [Releases](https://github.com/AxolotLP/Pixel2Ascii/releases/latest).
 Ausführbar machen und starten:
 
 ```sh
-chmod +x ASCII-Wandler-x86_64.AppImage
-./ASCII-Wandler-x86_64.AppImage
+chmod +x Pixel2Ascii-x86_64.AppImage
+./Pixel2Ascii-x86_64.AppImage
 ```
 
 ## AppImage selbst bauen
 
 ```sh
 ./build.sh
-./ASCII-Wandler-x86_64.AppImage
+./Pixel2Ascii-x86_64.AppImage
 ```
 
 Das Skript lädt Python, Qt und FFmpeg selbst herunter. Es braucht `bash`, `curl`, `desktop-file-validate`
@@ -37,15 +37,15 @@ und die xcb-Bibliotheken `libxcb-cursor`, `-image`, `-render-util` und `-util` u
 ## Kommandozeile
 
 ```sh
-./ASCII-Wandler-x86_64.AppImage film.mp4 film_ascii.mp4 --spalten 200 --farbe 00ff5a
-./ASCII-Wandler-x86_64.AppImage --help
+./Pixel2Ascii-x86_64.AppImage film.mp4 film_ascii.mp4 --spalten 200 --farbe 00ff5a
+./Pixel2Ascii-x86_64.AppImage --help
 ```
 
 ## Lizenz
 
-Jeder darf Zeichenkino kostenlos nutzen, verändern und weitergeben, auch kommerziell. **Bedingung:** Wer die App,
+Jeder darf Pixel2Ascii kostenlos nutzen, verändern und weitergeben, auch kommerziell. **Bedingung:** Wer die App,
 eine veränderte Version oder wesentliche Teile des Codes veröffentlicht, muss gut sichtbar auf
-<https://github.com/AxolotLP/zeichenkino> verlinken. Für Bilder und Videos, die du mit der App erstellst, gilt das nicht.
+<https://github.com/AxolotLP/Pixel2Ascii> verlinken. Für Bilder und Videos, die du mit der App erstellst, gilt das nicht.
 Verbindlich ist der Text in [LICENSE](LICENSE).
 
 Das AppImage enthält FFmpeg (GPL 3 oder später), Qt und weitere freie Software unter eigenen Lizenzen,

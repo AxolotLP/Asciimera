@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Baut ASCII-Wandler-x86_64.AppImage. Downloads werden in build/dl wiederverwendet.
+# Baut Pixel2Ascii-x86_64.AppImage. Downloads werden in build/dl wiederverwendet.
 set -euo pipefail
 P=$(cd "$(dirname "$0")" && pwd); A=$P/build/AppDir; D=$P/build/dl
 PYURL="https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.13.18%2B20261215-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz"
@@ -58,20 +58,20 @@ f = ImageFont.truetype(d + "/LiberationMono-Bold.ttf", 92)
 for r, line in enumerate((".:+", ":+#", "+#@")):
     for c, ch in enumerate(line):
         g.text((70 + c * 58, 66 + r * 62), ch, font=f, anchor="mm", fill=(0, 255, 90, 90 + 41 * (r + c)))
-im.save(d + "/ascii-wandler.png")
+im.save(d + "/pixel2ascii.png")
 E
-cp "$A/usr/app/ascii-wandler.png" "$A/"; ln -s ascii-wandler.png "$A/.DirIcon"
-cat > "$A/ascii-wandler.desktop" <<'E'
+cp "$A/usr/app/pixel2ascii.png" "$A/"; ln -s pixel2ascii.png "$A/.DirIcon"
+cat > "$A/pixel2ascii.desktop" <<'E'
 [Desktop Entry]
 Type=Application
-Name=ASCII-Wandler
+Name=Pixel2Ascii
 Comment=Bilder und Videos in ASCII umwandeln
 Exec=AppRun %f
-Icon=ascii-wandler
+Icon=pixel2ascii
 Terminal=false
 Categories=Graphics;AudioVideo;Video;
 MimeType=image/png;image/jpeg;image/webp;image/gif;video/mp4;video/x-matroska;video/webm;video/quicktime;
-StartupWMClass=ascii-wandler
+StartupWMClass=pixel2ascii
 E
 cat > "$A/AppRun" <<'E'
 #!/bin/sh
@@ -84,9 +84,9 @@ fi
 exec "$HERE/usr/python/bin/python3" -E -s -B "$HERE/usr/app/main.py" "$@"
 E
 chmod +x "$A/AppRun"
-desktop-file-validate "$A/ascii-wandler.desktop"
+desktop-file-validate "$A/pixel2ascii.desktop"
 "$PY" -m compileall -q -f -j 0 -s "$A" -p / --invalidation-mode unchecked-hash "$A/usr/python/lib/python3.13" "$A/usr/app" >/dev/null || true
 cd "$P"
 ARCH=x86_64 "$D/appimagetool" --no-appstream "$A" "$P/build/neu.AppImage"
 # Umbenennen statt überschreiben, damit eine laufende App nicht abstürzt
-mv -f "$P/build/neu.AppImage" "$P/ASCII-Wandler-x86_64.AppImage"
+mv -f "$P/build/neu.AppImage" "$P/Pixel2Ascii-x86_64.AppImage"

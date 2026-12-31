@@ -1,4 +1,4 @@
-"""ASCII-Wandler: Oberfläche und Kommandozeile."""
+"""Pixel2Ascii: Oberfläche und Kommandozeile."""
 import argparse
 import sys
 import threading
@@ -7,7 +7,7 @@ from pathlib import Path
 
 import core
 
-APP = "ASCII-Wandler"
+APP = "Pixel2Ascii"
 COLORS = {
     "Originalfarben": None,
     "Schwarz-Weiß": "bw",
@@ -19,7 +19,7 @@ WIDTHS = {"HD (1280)": 1280, "Full HD (1920)": 1920, "WQHD (2560)": 2560, "4K (3
 
 
 def cli(argv):
-    p = argparse.ArgumentParser(prog="ASCII-Wandler", description="Bilder und Videos in ASCII umwandeln")
+    p = argparse.ArgumentParser(prog="Pixel2Ascii", description="Bilder und Videos in ASCII umwandeln")
     p.add_argument("eingabe")
     p.add_argument("ausgabe", help="Bild: .png .jpg .webp .txt / Video: .mp4 .gif")
     p.add_argument("--spalten", type=int, default=160)
@@ -551,8 +551,8 @@ def gui(start_file=None):
     if tr.load("qtbase_de", QLibraryInfo.path(QLibraryInfo.LibraryPath.TranslationsPath)):
         app.installTranslator(tr)
     app.setApplicationName(APP)
-    app.setDesktopFileName("ascii-wandler")
-    app.setWindowIcon(QIcon(str(Path(__file__).parent / "ascii-wandler.png")))
+    app.setDesktopFileName("pixel2ascii")
+    app.setWindowIcon(QIcon(str(Path(__file__).parent / "pixel2ascii.png")))
     win = Window()
     win.show()
     if start_file:
