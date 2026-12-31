@@ -1,66 +1,67 @@
 #!/usr/bin/env bash
-# Baut Asciimera-x86_64.AppImage. Downloads werden in build/dl wiederverwendet.
+# Baut das AppImage. Aufruf: ./build.sh [ZIELDATEI]
+# Rust, Zig und FFmpeg werden geprüft nach build/ geladen, im System wird nichts installiert.
 set -euo pipefail
 P=$(cd "$(dirname "$0")" && pwd); A=$P/build/AppDir; D=$P/build/dl
-PYURL="https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.13.18%2B20261215-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz"
-PYSHA=ff74eb4cbfedf13968cb04545b4626bbcd1c05bf976f7dbaa625cb5143ef44b7
+OUT=$(realpath -m "${1:-$P/Asciimera-x86_64.AppImage}")
+export RUSTUP_HOME=$P/build/rustup CARGO_HOME=$P/build/cargo CARGO_TARGET_DIR=$P/build/target
+export PATH=$CARGO_HOME/bin:$PATH
 mkdir -p "$D"
-[ -f "$D/python.tar.gz" ] || curl -fL -o "$D/python.tar.gz" "$PYURL"
-echo "$PYSHA  $D/python.tar.gz" | sha256sum -c --quiet
+
+fetch() { # Name, Adresse, SHA-256
+    [ -f "$D/$1" ] || curl -fL -o "$D/$1" "$2"
+    echo "$3  $D/$1" | sha256sum -c --quiet
+}
+PYPI=https://files.pythonhosted.org/packages
+fetch imageio_ffmpeg.whl $PYPI/5d/14/3b70aad546d18016d41ab45f41046ea0ab857a9b353fdf12f3f07a7a6f15/imageio_ffmpeg-0.8.2-py3-none-manylinux_2_28_x86_64.whl \
+    4749aa8d7c46c0c194373e97d0dba0b8cee66cd1c4fcea84a91ac37d46f79dc1
+fetch ziglang.whl $PYPI/59/e3/2a34676370a11c36b7cd04ffb2439c1089c0530cf4b01408c77cf7f8d9c3/ziglang-0.17.1-py3-none-manylinux_2_12_x86_64.manylinux2010_x86_64.musllinux_1_1_x86_64.whl \
+    ea6cc5d87b033cf0aedfbc8f9549a908cae6c50ac31f1698188fa48a74524b54
 [ -f "$D/appimagetool" ] || curl -fL -o "$D/appimagetool" https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
 chmod +x "$D/appimagetool"
+if [ ! -x "$CARGO_HOME/bin/cargo" ]; then
+    curl -fL -o "$D/rustup-init" https://static.rust-lang.org/rustup/dist/x86_64-unknown-linux-gnu/rustup-init
+    chmod +x "$D/rustup-init"
+    "$D/rustup-init" -y --no-modify-path --profile minimal -c clippy -c rustfmt
+fi
+[ -x "$CARGO_HOME/bin/cargo-zigbuild" ] || cargo install --locked cargo-zigbuild@0.25.1
+unpack() { python3 -I -m zipfile -e "$1" "$2"; }
+[ -d "$P/build/zig" ] || unpack "$D/ziglang.whl" "$P/build/zig"
+[ -d "$P/build/ffmpeg" ] || unpack "$D/imageio_ffmpeg.whl" "$P/build/ffmpeg"
+export CARGO_ZIGBUILD_ZIG_PATH=$P/build/zig/ziglang/zig
+chmod +x "$CARGO_ZIGBUILD_ZIG_PATH"
 
-rm -rf "$A"; mkdir -p "$A/usr/lib/xcb" "$A/usr/app"
-tar xzf "$D/python.tar.gz" -C "$A/usr"
-PY=$A/usr/python/bin/python3; SP=$A/usr/python/lib/python3.13/site-packages
-"$PY" -m pip install -q --disable-pip-version-check --only-binary :all: \
-    PySide6-Essentials==6.12.1 PySide6-Addons==6.12.1 numpy==2.6.0 pillow==13.0.0 imageio-ffmpeg==0.8.2
+# Gegen glibc 2.28 binden, damit das Programm auch auf älteren Systemen läuft
+export RUSTFLAGS="--remap-path-prefix=$P=. --remap-path-prefix=$CARGO_HOME=cargo"
+cd "$P"
+cargo zigbuild --release --locked --target x86_64-unknown-linux-gnu.2.28
 
-mkdir -p "$A/usr/share/licenses"
-cp -r "$P/LICENSE" "$P/THIRD_PARTY.md" "$P/licenses" "$A/usr/share/licenses/"
-
-# Nicht benötigte Teile entfernen
-find "$A/usr/python/bin" -mindepth 1 ! -name 'python3' ! -name 'python3.13' -delete
-rm -rf "$SP"/pip "$SP"/pip-*
-cd "$SP/PySide6"
-find . -mindepth 1 -maxdepth 1 ! -name Qt ! -name '__init__.py' ! -name '_*.py' ! -name 'libpyside6.abi3*' \
-    ! -name 'QtCore.abi3.so' ! -name 'QtGui.abi3.so' ! -name 'QtWidgets.abi3.so' ! -name 'QtDBus.abi3.so' \
-    ! -name 'QtMultimedia.abi3.so' ! -name 'QtNetwork.abi3.so' -exec rm -rf {} +
-cd Qt
-find . -mindepth 1 -maxdepth 1 ! -name lib ! -name plugins ! -name translations -exec rm -rf {} +
-find translations -type f ! -name 'qtbase_de.qm' -delete
-cd plugins
-for d in *; do case $d in
-    platforms|platformthemes|platforminputcontexts|imageformats|iconengines|xcbglintegrations) ;;
-    wayland-decoration-client|wayland-graphics-integration-client|wayland-shell-integration) ;;
-    *) rm -rf "$d" ;;
-esac; done
-rm -f imageformats/libqpdf.so
-find platforms -type f ! -name 'libqwayland*' ! -name 'libqxcb.so' ! -name 'libqoffscreen.so' -delete
-cd ../lib
-find "$SP/PySide6" "$SP/shiboken6" -name '*.so*' -not -path '*/Qt/lib/*' -exec ldd {} + 2>/dev/null \
-    | grep -oE 'PySide6/Qt/lib/[^ ]+' | xargs -n1 basename | sort -u > "$P/build/keep.txt"
-grep -q libQt6Widgets "$P/build/keep.txt"
-for f in *; do grep -qxF "$f" "$P/build/keep.txt" || rm -rf "$f"; done
-
-# Hilfsbibliotheken für X11, die auf manchen Systemen fehlen
-cp -L /usr/lib/libxcb-{cursor,image,render-util}.so.0 /usr/lib/libxcb-util.so.1 "$A/usr/lib/xcb/"
-
-cp "$P"/src/*.py "$P"/src/LiberationMono* "$A/usr/app/"
-"$PY" - "$A/usr/app" <<'E'
-import sys
-from PIL import Image, ImageDraw, ImageFont
-d = sys.argv[1]
-im = Image.new("RGBA", (256, 256))
-g = ImageDraw.Draw(im)
-g.rounded_rectangle((8, 8, 248, 248), 48, fill="#141614")
-f = ImageFont.truetype(d + "/LiberationMono-Bold.ttf", 92)
-for r, line in enumerate((".:+", ":+#", "+#@")):
-    for c, ch in enumerate(line):
-        g.text((70 + c * 58, 66 + r * 62), ch, font=f, anchor="mm", fill=(0, 255, 90, 90 + 41 * (r + c)))
-im.save(d + "/asciimera.png")
+rm -rf "$A"; mkdir -p "$A/usr/bin" "$A/usr/share/licenses/crates"
+cp "$CARGO_TARGET_DIR/x86_64-unknown-linux-gnu/release/asciimera" "$A/usr/bin/"
+cp build/ffmpeg/imageio_ffmpeg/binaries/ffmpeg-linux-x86_64-* "$A/usr/bin/ffmpeg"
+chmod 755 "$A/usr/bin/"*
+cp -r LICENSE THIRD_PARTY.md licenses assets/LiberationMono-LICENSE.txt "$A/usr/share/licenses/"
+# Lizenztexte aller eingebundenen Rust-Pakete
+cargo metadata --format-version 1 --locked --filter-platform x86_64-unknown-linux-gnu > build/metadata.json
+cargo tree --locked -e normal --target x86_64-unknown-linux-gnu --prefix none -f '{p}' > build/crates.txt
+python3 -I - "$A/usr/share/licenses/crates" <<'E'
+import json, pathlib, shutil, sys
+out = pathlib.Path(sys.argv[1])
+used = {tuple(l.split()[:2]) for l in open("build/crates.txt") if l.strip()}
+index = []
+for p in json.load(open("build/metadata.json"))["packages"]:
+    if (p["name"], "v" + p["version"]) not in used or p["name"] == "asciimera":
+        continue
+    index.append(f'{p["name"]} {p["version"]}: {p["license"] or "siehe Datei"} – {p["repository"] or ""}')
+    for f in pathlib.Path(p["manifest_path"]).parent.iterdir():
+        if f.is_file() and f.name.upper().startswith(("LICENSE", "LICENCE", "COPYING", "NOTICE", "UNLICENSE")):
+            d = out / f'{p["name"]}-{p["version"]}'
+            d.mkdir(exist_ok=True)
+            shutil.copyfile(f, d / f.name)
+(out / "INDEX.txt").write_text("\n".join(sorted(index)) + "\n")
 E
-cp "$A/usr/app/asciimera.png" "$A/"; ln -s asciimera.png "$A/.DirIcon"
+cp assets/asciimera.png "$A/"; ln -s asciimera.png "$A/.DirIcon"
+ln -s usr/bin/asciimera "$A/AppRun"
 cat > "$A/asciimera.desktop" <<'E'
 [Desktop Entry]
 Type=Application
@@ -73,20 +74,7 @@ Categories=Graphics;AudioVideo;Video;
 MimeType=image/png;image/jpeg;image/webp;image/gif;video/mp4;video/x-matroska;video/webm;video/quicktime;
 StartupWMClass=asciimera
 E
-cat > "$A/AppRun" <<'E'
-#!/bin/sh
-HERE=$(dirname "$(readlink -f "$0")")
-unset QT_PLUGIN_PATH PYTHONHOME PYTHONPATH
-# Nur einspringen, wenn das System die Bibliothek nicht selbst hat
-if ! PATH="$PATH:/sbin:/usr/sbin" ldconfig -p 2>/dev/null | grep -q 'libxcb-cursor\.so\.0'; then
-    export LD_LIBRARY_PATH="${LD_LIBRARY_PATH:+$LD_LIBRARY_PATH:}$HERE/usr/lib/xcb"
-fi
-exec "$HERE/usr/python/bin/python3" -E -s -B "$HERE/usr/app/main.py" "$@"
-E
-chmod +x "$A/AppRun"
 desktop-file-validate "$A/asciimera.desktop"
-"$PY" -m compileall -q -f -j 0 -s "$A" -p / --invalidation-mode unchecked-hash "$A/usr/python/lib/python3.13" "$A/usr/app" >/dev/null || true
-cd "$P"
 ARCH=x86_64 "$D/appimagetool" --no-appstream "$A" "$P/build/neu.AppImage"
 # Umbenennen statt überschreiben, damit eine laufende App nicht abstürzt
-mv -f "$P/build/neu.AppImage" "$P/Asciimera-x86_64.AppImage"
+mv -f "$P/build/neu.AppImage" "$OUT"

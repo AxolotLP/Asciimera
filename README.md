@@ -23,16 +23,18 @@ chmod +x Asciimera-x86_64.AppImage
 ./Asciimera-x86_64.AppImage
 ```
 
-## AppImage selbst bauen
+## Selbst bauen
+
+Asciimera ist in Rust geschrieben. Zum Umwandeln von Videos ruft es das mitgelieferte FFmpeg auf.
 
 ```sh
 ./build.sh
 ./Asciimera-x86_64.AppImage
 ```
 
-Das Skript lädt Python, Qt und FFmpeg selbst herunter. Es braucht `bash`, `curl`, `desktop-file-validate`
-und die xcb-Bibliotheken `libxcb-cursor`, `-image`, `-render-util` und `-util` unter `/usr/lib`
-(Pfad wie bei Arch Linux; auf anderen Distributionen in `build.sh` anpassen).
+Das Skript lädt Rust, Zig und FFmpeg in den Ordner `build/`, im System wird nichts installiert. Es braucht
+`bash`, `curl`, `python3`, `desktop-file-validate` und einen C-Compiler. Zum Entwickeln genügen `cargo run` und
+`cargo test`, dafür muss `ffmpeg` installiert sein.
 
 ## Kommandozeile
 
@@ -48,5 +50,5 @@ eine veränderte Version oder wesentliche Teile des Codes veröffentlicht, muss 
 <https://github.com/AxolotLP/Asciimera> verlinken. Für Bilder und Videos, die du mit der App erstellst, gilt das nicht.
 Verbindlich ist der Text in [LICENSE](LICENSE).
 
-Das AppImage enthält FFmpeg (GPL 3 oder später), Qt und weitere freie Software unter eigenen Lizenzen,
+Das AppImage enthält FFmpeg (GPL 3 oder später) und weitere freie Software unter eigenen Lizenzen,
 siehe [THIRD_PARTY.md](THIRD_PARTY.md).
