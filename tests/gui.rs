@@ -224,3 +224,33 @@ fn video() {
     });
     assert!(out.metadata().unwrap().len() > 1000);
 }
+
+/// Bild für die README: MOTIV=video.mp4 SHOTS=docs cargo test readme -- --ignored
+#[test]
+#[ignore = "erzeugt nur das Bild für die README"]
+fn readme() {
+    let film = PathBuf::from(std::env::var_os("MOTIV").expect("MOTIV fehlt"));
+    let mut h = Harness::builder()
+        .with_size([1180.0, 760.0])
+        .with_pixels_per_point(1.5)
+        .with_render_cursor(false)
+        .build_eframe(|cc| App::new(cc, Some(film)));
+    wait(&mut h, "öffnen", |h| {
+        h.query_by_label("Abspielen").is_some()
+    });
+    let bar = h
+        .get_all_by_label("Zeichen pro Zeile")
+        .find(|n| n.accesskit_node().numeric_value().is_some())
+        .unwrap()
+        .rect();
+    let at = egui::pos2(bar.left() + bar.width() * 0.4, bar.center().y);
+    h.drag_at(at);
+    h.step();
+    h.drop_at(at);
+    h.step();
+    click(&mut h, "Abspielen");
+    wait(&mut h, "Start", |h| seconds(h) > 3.0);
+    h.remove_cursor();
+    spin(&mut h, 0.1);
+    shot(&mut h, "screenshot.png");
+}

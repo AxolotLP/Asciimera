@@ -3,7 +3,7 @@
 Wandelt Bilder in ASCII-Bilder und Videos in ASCII-Videos um. Die App läuft unter Linux (x86_64)
 als einzelne AppImage-Datei.
 
-![Asciimera spielt ein Testvideo als ASCII ab](docs/screenshot.png)
+![Asciimera zeigt einen Sonnenuntergang als farbiges ASCII-Video](docs/screenshot.png)
 
 ## Funktionen
 
