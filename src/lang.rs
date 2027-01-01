@@ -94,7 +94,8 @@ fn find(locale: &str) -> Option<usize> {
     LANGUAGES.iter().position(|l| l.0 == code)
 }
 
-fn file() -> Option<PathBuf> {
+/// Where the chosen language is remembered
+pub fn file() -> Option<PathBuf> {
     Some(dirs::config_dir()?.join("asciimera").join("language"))
 }
 
