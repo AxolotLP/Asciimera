@@ -72,5 +72,3 @@ err_full = The disk is full.
 err_ffmpeg = FFmpeg could not be started
 err_read = The video could not be read
 err_write = The video could not be written
-menu_add = Add to app menu
-menu_added = Added to the app menu. The icon appears the next time you start the app.

@@ -1,5 +1,3 @@
-// No console window on Windows
-#![windows_subsystem = "windows"]
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -117,7 +115,6 @@ fn convert(input: &Path, out: &Path, s: &Settings) -> Result<(), String> {
 }
 
 fn main() -> ExitCode {
-    system::use_console();
     let first = std::env::args().nth(1);
     match first.as_deref() {
         Some("-h" | "--help") => {

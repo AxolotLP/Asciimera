@@ -72,5 +72,3 @@ err_full = Discul este plin.
 err_ffmpeg = FFmpeg nu a putut fi pornit
 err_read = Videoclipul nu a putut fi citit
 err_write = Videoclipul nu a putut fi scris
-menu_add = Adaugă în meniul de aplicații
-menu_added = Adăugat în meniul de aplicații. Pictograma apare la următoarea pornire.

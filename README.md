@@ -1,5 +1,7 @@
 # Asciimera
 
+> This branch contains only the code for macOS. It is made from the branch `main` with `packaging/only.py`.
+
 Turns images into ASCII images and videos into ASCII videos. Runs on Linux, Windows and macOS.
 
 ![Asciimera showing a sunset as a colored ASCII video](docs/screenshot.png)
@@ -52,8 +54,11 @@ The script downloads Rust, Zig and FFmpeg into `build/` and installs nothing on 
 `python3`, `desktop-file-validate` and a C compiler. For development, `cargo run` and `cargo test` are enough,
 with `ffmpeg` installed.
 
-The Windows and macOS versions are built with `build-windows.ps1` and `build-macos.sh` in the branches
-[`build/windows`](https://github.com/AxolotLP/Asciimera/tree/build/windows) and [`build/macos`](https://github.com/AxolotLP/Asciimera/tree/build/macos).
+The Windows version is built with `build-windows.ps1`, the macOS version with `build-macos.sh`, each on that system.
+
+The branch `main` contains the code for all systems. These branches contain only the code for one of them:
+[`build/linux`](https://github.com/AxolotLP/Asciimera/tree/build/linux), [`build/windows`](https://github.com/AxolotLP/Asciimera/tree/build/windows) and [`build/macos`](https://github.com/AxolotLP/Asciimera/tree/build/macos).
+They are made from `main` with `packaging/only.py`.
 
 ### Translations
 

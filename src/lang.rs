@@ -40,7 +40,7 @@ texts! {
     dlg_open dlg_save filter_media filter_all err_open err_save err_preview err_copy
     err_play err_exists err_same err_not_media err_not_found err_access err_full err_ffmpeg
     err_read err_write
-    menu_add menu_added
+
 }
 
 /// Code, native name, texts

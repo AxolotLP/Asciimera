@@ -386,12 +386,9 @@ fn part_file(out: &Path) -> Result<tempfile::NamedTempFile> {
     let suffix = format!(".{}", extension(out));
     let mut builder = tempfile::Builder::new();
     builder.prefix(".asciimera-").suffix(&suffix);
-    #[cfg(unix)]
-    {
-        // As for any other new file, the umask of the user decides
-        use std::os::unix::fs::PermissionsExt;
-        builder.permissions(std::fs::Permissions::from_mode(0o666));
-    }
+    // As for any other new file, the umask of the user decides
+    use std::os::unix::fs::PermissionsExt;
+    builder.permissions(std::fs::Permissions::from_mode(0o666));
     Ok(builder.tempfile_in(dir)?)
 }
 

@@ -72,5 +72,3 @@ err_full = Dysk jest pełny.
 err_ffmpeg = Nie udało się uruchomić FFmpeg
 err_read = Nie udało się odczytać wideo
 err_write = Nie udało się zapisać wideo
-menu_add = Dodaj do menu aplikacji
-menu_added = Dodano do menu aplikacji. Ikona pojawi się przy następnym uruchomieniu.
