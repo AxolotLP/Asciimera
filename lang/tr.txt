@@ -72,5 +72,3 @@ err_full = Disk dolu.
 err_ffmpeg = FFmpeg başlatılamadı
 err_read = Video okunamadı
 err_write = Video yazılamadı
-menu_add = Uygulama menüsüne ekle
-menu_added = Uygulama menüsüne eklendi. Simge bir sonraki başlatmada görünür.
