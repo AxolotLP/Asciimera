@@ -8,7 +8,8 @@ use std::time::{Duration, Instant};
 
 use crate::audio::{self, Output};
 use crate::convert::{Rgb, Settings};
-use crate::media::{Frames, Media, ffmpeg};
+use crate::media::{Frames, Media};
+use crate::system::{self, ffmpeg};
 
 const BUFFER: usize = 10;
 
@@ -197,16 +198,9 @@ fn sound(sh: &Shared, media: &Media, start: f64, volume: &AtomicU32) {
     let Some(mut out) = Output::open() else {
         return;
     };
-    let child = ffmpeg()
-        .args([
-            "-nostdin",
-            "-v",
-            "quiet",
-            "-ss",
-            &format!("{start:.3}"),
-            "-i",
-        ])
-        .arg(&media.path)
+    let mut cmd = ffmpeg();
+    cmd.args(["-nostdin", "-v", "quiet", "-ss", &format!("{start:.3}")]);
+    let child = system::input(&mut cmd, &media.path)
         .args([
             "-map",
             "0:a:0",

@@ -1,6 +1,5 @@
 //! Interface
-use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
@@ -11,10 +10,12 @@ use eframe::egui::{TextureOptions, ViewportCommand};
 
 use crate::convert::{self, CHARSETS, Rgb, Settings};
 use crate::desktop::Menu;
+#[cfg(target_os = "linux")]
 use crate::dnd;
 use crate::lang::{self, LANGUAGES, texts};
 use crate::media::{self, Media};
 use crate::player::{Player, Tick, Volume};
+use crate::system::{show_file, user_dir};
 
 const NAME: &str = "Asciimera";
 const DARK: Color32 = Color32::from_rgb(20, 22, 20);
@@ -96,6 +97,7 @@ enum Msg {
     SaveTo(PathBuf),
     Saved(Result<PathBuf, media::Error>),
     DialogClosed,
+    #[cfg(target_os = "linux")]
     Hover(bool),
 }
 
@@ -144,6 +146,7 @@ pub struct App {
     dialog: Option<Dialog>,
     status: Option<(String, Instant)>,
     quitting: bool,
+    #[cfg(target_os = "linux")]
     listener: Option<dnd::Listener>,
     /// Set when there is no menu entry yet
     pub menu: Option<Menu>,
@@ -184,15 +187,6 @@ fn shrink(im: &Rgb, area: (u32, u32)) -> Rgb {
     }
 }
 
-/// The user's folder for pictures or videos
-fn user_dir(kind: &str) -> PathBuf {
-    let home = std::env::home_dir().unwrap_or_else(|| "/".into());
-    let out = Command::new("xdg-user-dir").arg(kind).output().ok();
-    out.map(|o| PathBuf::from(String::from_utf8_lossy(&o.stdout).trim()))
-        .filter(|p| p.is_dir())
-        .unwrap_or(home)
-}
-
 fn clock(t: f64) -> String {
     format!("{}:{:02}", t as u64 / 60, t as u64 % 60)
 }
@@ -202,6 +196,7 @@ impl App {
         let (tx, rx) = channel();
         let ctx = cc.egui_ctx.clone();
         style(&ctx);
+        #[cfg(target_os = "linux")]
         let listener = wayland_display(cc).and_then(|display| {
             let (tx, ctx) = (tx.clone(), ctx.clone());
             // SAFETY: the window owns the connection, on_exit stops the listener before it goes
@@ -243,6 +238,7 @@ impl App {
             dialog: None,
             status: None,
             quitting: false,
+            #[cfg(target_os = "linux")]
             listener,
             menu: Menu::find().filter(Menu::is_missing),
         };
@@ -324,7 +320,7 @@ impl App {
             return;
         }
         let ext = self.formats()[self.format];
-        let kind = if m.is_video { "VIDEOS" } else { "PICTURES" };
+        let is_video = m.is_video;
         let stem = m
             .path
             .file_stem()
@@ -336,7 +332,7 @@ impl App {
         self.background(move || {
             let picked = rfd::FileDialog::new()
                 .set_title(&texts().dlg_save)
-                .set_directory(user_dir(kind))
+                .set_directory(user_dir(is_video))
                 .set_file_name(format!("{stem}_ascii.{ext}"))
                 .add_filter(format_name(ext), &[ext])
                 .save_file();
@@ -535,6 +531,7 @@ impl App {
                 }
             }
             Msg::DialogClosed => self.file_dialog = false,
+            #[cfg(target_os = "linux")]
             Msg::Hover(h) => self.hover = h,
         }
     }
@@ -1049,12 +1046,7 @@ fn format_name(ext: &str) -> String {
     }
 }
 
-fn show_file(path: &Path) {
-    if let Ok(mut c) = Command::new("xdg-open").arg(path).spawn() {
-        std::thread::spawn(move || c.wait());
-    }
-}
-
+#[cfg(target_os = "linux")]
 fn wayland_display(cc: &eframe::CreationContext) -> Option<*mut std::ffi::c_void> {
     use raw_window_handle::{HasDisplayHandle, RawDisplayHandle};
     match cc.display_handle().ok()?.as_raw() {
@@ -1107,7 +1099,10 @@ impl eframe::App for App {
 
     fn on_exit(&mut self, _: Option<&eframe::glow::Context>) {
         self.player = None;
-        self.listener = None;
+        #[cfg(target_os = "linux")]
+        {
+            self.listener = None;
+        }
     }
 }
 

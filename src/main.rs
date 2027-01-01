@@ -1,10 +1,12 @@
+// No console window on Windows
+#![windows_subsystem = "windows"]
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 
 use asciimera::convert::Settings;
-use asciimera::{gui, media};
+use asciimera::{gui, media, system};
 
 const HELP: &str = "\
 Asciimera turns images and videos into ASCII.
@@ -115,6 +117,7 @@ fn convert(input: &Path, out: &Path, s: &Settings) -> Result<(), String> {
 }
 
 fn main() -> ExitCode {
+    system::use_console();
     let first = std::env::args().nth(1);
     match first.as_deref() {
         Some("-h" | "--help") => {
@@ -129,7 +132,14 @@ fn main() -> ExitCode {
     }
     let result = parse().and_then(|a| match a.files.as_slice() {
         [input, out] => convert(input, out, &a.settings),
-        [] | [_] if !a.options => gui::run(a.files.into_iter().next()),
+        [] | [_] if !a.options => {
+            // Without a console nobody would see the reason
+            if let Err(e) = gui::run(a.files.into_iter().next()) {
+                system::fatal(&e);
+                std::process::exit(1);
+            }
+            Ok(())
+        }
         _ => Err("Please give exactly one input and one output (see --help)".into()),
     });
     match result {

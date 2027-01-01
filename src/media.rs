@@ -1,7 +1,6 @@
 //! Reads and writes images and videos. Videos go through the FFmpeg program.
 use std::collections::VecDeque;
 use std::io::{BufWriter, Read, Write};
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStderr, Command, Stdio};
 use std::sync::mpsc;
@@ -13,6 +12,7 @@ use regex_lite::Regex;
 
 use crate::convert::{self, Levels, Rgb, Settings};
 use crate::lang::texts;
+use crate::system::{self, ffmpeg};
 
 pub const IMAGE_EXT: &[&str] = &[
     "png", "jpg", "jpeg", "webp", "bmp", "tif", "tiff", "avif", "ico", "ppm", "tga",
@@ -24,9 +24,14 @@ pub const VIDEO_EXT: &[&str] = &[
 pub const IMAGE_OUT: &[&str] = &["png", "jpg", "jpeg", "webp", "txt"];
 pub const VIDEO_OUT: &[&str] = &["mp4", "gif"];
 
+/// Most memory a decoded picture may need
+const MEMORY: u64 = 2 << 30;
+
 #[derive(Debug)]
 pub enum Error {
     Cancelled,
+    /// The picture needs too much memory
+    TooLarge,
     Message(String),
 }
 
@@ -34,6 +39,7 @@ impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         match self {
             Self::Cancelled => f.write_str(&texts().cancelled),
+            Self::TooLarge => f.write_str("The picture is too large"),
             Self::Message(m) => f.write_str(m),
         }
     }
@@ -55,6 +61,7 @@ impl From<image::ImageError> for Error {
     fn from(e: image::ImageError) -> Self {
         match e {
             image::ImageError::IoError(e) => e.into(),
+            image::ImageError::Limits(_) => Self::TooLarge,
             e => Self::Message(e.to_string()),
         }
     }
@@ -92,20 +99,6 @@ pub fn extension(p: &Path) -> String {
     p.extension()
         .map(|e| e.to_string_lossy().to_lowercase())
         .unwrap_or_default()
-}
-
-/// FFmpeg next to the program, otherwise the one of the system
-pub fn ffmpeg() -> Command {
-    let exe = std::env::var_os("ASCII_FFMPEG")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| {
-            std::env::current_exe()
-                .ok()
-                .and_then(|e| Some(e.parent()?.join("ffmpeg")))
-                .filter(|p| p.is_file())
-                .unwrap_or_else(|| "ffmpeg".into())
-        });
-    Command::new(exe)
 }
 
 fn spawn(cmd: &mut Command) -> Result<Child> {
@@ -147,7 +140,10 @@ fn flatten(im: &DynamicImage, light_bg: bool) -> Rgb {
 pub fn load_image(path: &Path, light_bg: bool) -> Result<Rgb> {
     let read = || -> Result<DynamicImage> {
         let mut reader = ImageReader::open(path)?.with_guessed_format()?;
-        reader.no_limits();
+        // Enough for any real photo, but a prepared file cannot use up the memory
+        let mut limits = image::Limits::no_limits();
+        limits.max_alloc = Some(MEMORY);
+        reader.limits(limits);
         let mut decoder = reader.into_decoder()?;
         let turn = decoder.orientation()?;
         let mut im = DynamicImage::from_decoder(decoder)?;
@@ -157,6 +153,7 @@ pub fn load_image(path: &Path, light_bg: bool) -> Result<Rgb> {
     std::fs::File::open(path)?;
     match read() {
         Ok(im) => Ok(flatten(&im, light_bg)),
+        Err(Error::TooLarge) => Err(Error::TooLarge),
         // FFmpeg knows formats such as AVIF
         Err(e) => video_frame(path, 0.0).map_err(|_| e),
     }
@@ -164,9 +161,9 @@ pub fn load_image(path: &Path, light_bg: bool) -> Result<Rgb> {
 
 /// Single frame at display size (respects rotation and pixel aspect ratio)
 pub fn video_frame(path: &Path, t: f64) -> Result<Rgb> {
-    let out = ffmpeg()
-        .args(["-nostdin", "-v", "error", "-ss", &format!("{t:.3}"), "-i"])
-        .arg(path)
+    let mut cmd = ffmpeg();
+    cmd.args(["-nostdin", "-v", "error", "-ss", &format!("{t:.3}")]);
+    let out = system::input(&mut cmd, path)
         .args([
             "-map",
             "0:v:0",
@@ -218,9 +215,9 @@ pub fn probe(path: &Path) -> Result<Media> {
     {
         return load_image(path, false).map(still);
     }
-    let out = ffmpeg()
-        .args(["-nostdin", "-hide_banner", "-i"])
-        .arg(path)
+    let mut cmd = ffmpeg();
+    cmd.args(["-nostdin", "-hide_banner"]);
+    let out = system::input(&mut cmd, path)
         .output()
         .map_err(|e| Error::Message(format!("{}: {e}", texts().err_ffmpeg)))?;
     let info = String::from_utf8_lossy(&out.stderr);
@@ -285,17 +282,10 @@ impl Frames {
     ) -> Result<Self> {
         let g = convert::grid(media.width, media.height, settings);
         let size = original.unwrap_or((g.cols as usize, g.rows as usize));
+        let mut cmd = ffmpeg();
+        cmd.args(["-nostdin", "-v", "error", "-ss", &format!("{start:.3}")]);
         let mut child = spawn(
-            ffmpeg()
-                .args([
-                    "-nostdin",
-                    "-v",
-                    "error",
-                    "-ss",
-                    &format!("{start:.3}"),
-                    "-i",
-                ])
-                .arg(&media.path)
+            system::input(&mut cmd, &media.path)
                 .args(["-map", "0:v:0", "-vf"])
                 .arg(format!("fps={fps},scale={}:{}:flags=area", size.0, size.1))
                 .args(["-f", "rawvideo", "-pix_fmt", "rgb24", "-"])
@@ -393,11 +383,16 @@ fn part_file(out: &Path) -> Result<tempfile::NamedTempFile> {
         Some(d) if !d.as_os_str().is_empty() => d,
         _ => Path::new("."),
     };
-    Ok(tempfile::Builder::new()
-        .prefix(".asciimera-")
-        .suffix(&format!(".{}", extension(out)))
-        .permissions(std::fs::Permissions::from_mode(0o666))
-        .tempfile_in(dir)?)
+    let suffix = format!(".{}", extension(out));
+    let mut builder = tempfile::Builder::new();
+    builder.prefix(".asciimera-").suffix(&suffix);
+    #[cfg(unix)]
+    {
+        // As for any other new file, the umask of the user decides
+        use std::os::unix::fs::PermissionsExt;
+        builder.permissions(std::fs::Permissions::from_mode(0o666));
+    }
+    Ok(builder.tempfile_in(dir)?)
 }
 
 fn check_target(src: &Path, out: &Path) -> Result<()> {
@@ -476,7 +471,7 @@ pub fn save_video(
             "split[a][b];[a]palettegen=stats_mode=single:max_colors=128[p];[b][p]paletteuse=new=1:dither=none",
         ]);
     } else {
-        cmd.arg("-i").arg(&media.path).args([
+        system::input(&mut cmd, &media.path).args([
             "-map",
             "0:v",
             "-map",

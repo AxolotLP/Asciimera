@@ -95,11 +95,7 @@ fn find(locale: &str) -> Option<usize> {
 }
 
 fn file() -> Option<PathBuf> {
-    let base = std::env::var_os("XDG_CONFIG_HOME")
-        .map(PathBuf::from)
-        .filter(|p| p.is_absolute())
-        .or_else(|| Some(std::env::home_dir()?.join(".config")))?;
-    Some(base.join("asciimera/language"))
+    Some(dirs::config_dir()?.join("asciimera").join("language"))
 }
 
 /// Uses the saved language, otherwise the one of the system
@@ -110,7 +106,8 @@ pub fn load() {
     let system = || {
         let locale = ["LC_ALL", "LC_MESSAGES", "LANG"]
             .iter()
-            .find_map(|v| std::env::var(v).ok().filter(|s| !s.is_empty()))?;
+            .find_map(|v| std::env::var(v).ok().filter(|s| !s.is_empty()))
+            .or_else(sys_locale::get_locale)?;
         find(&locale)
     };
     set(saved.or_else(system).unwrap_or(0));
