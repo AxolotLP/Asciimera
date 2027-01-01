@@ -10,7 +10,6 @@ use eframe::egui::{TextureOptions, ViewportCommand};
 
 use crate::convert::{self, CHARSETS, Rgb, Settings};
 use crate::desktop::Menu;
-#[cfg(target_os = "linux")]
 use crate::dnd;
 use crate::lang::{self, LANGUAGES, texts};
 use crate::media::{self, Media};
@@ -97,7 +96,6 @@ enum Msg {
     SaveTo(PathBuf),
     Saved(Result<PathBuf, media::Error>),
     DialogClosed,
-    #[cfg(target_os = "linux")]
     Hover(bool),
 }
 
@@ -146,7 +144,6 @@ pub struct App {
     dialog: Option<Dialog>,
     status: Option<(String, Instant)>,
     quitting: bool,
-    #[cfg(target_os = "linux")]
     listener: Option<dnd::Listener>,
     /// Set when there is no menu entry yet
     pub menu: Option<Menu>,
@@ -196,7 +193,6 @@ impl App {
         let (tx, rx) = channel();
         let ctx = cc.egui_ctx.clone();
         style(&ctx);
-        #[cfg(target_os = "linux")]
         let listener = wayland_display(cc).and_then(|display| {
             let (tx, ctx) = (tx.clone(), ctx.clone());
             // SAFETY: the window owns the connection, on_exit stops the listener before it goes
@@ -238,7 +234,6 @@ impl App {
             dialog: None,
             status: None,
             quitting: false,
-            #[cfg(target_os = "linux")]
             listener,
             menu: Menu::find().filter(Menu::is_missing),
         };
@@ -531,7 +526,6 @@ impl App {
                 }
             }
             Msg::DialogClosed => self.file_dialog = false,
-            #[cfg(target_os = "linux")]
             Msg::Hover(h) => self.hover = h,
         }
     }
@@ -1046,7 +1040,6 @@ fn format_name(ext: &str) -> String {
     }
 }
 
-#[cfg(target_os = "linux")]
 fn wayland_display(cc: &eframe::CreationContext) -> Option<*mut std::ffi::c_void> {
     use raw_window_handle::{HasDisplayHandle, RawDisplayHandle};
     match cc.display_handle().ok()?.as_raw() {
@@ -1099,10 +1092,7 @@ impl eframe::App for App {
 
     fn on_exit(&mut self, _: Option<&eframe::glow::Context>) {
         self.player = None;
-        #[cfg(target_os = "linux")]
-        {
-            self.listener = None;
-        }
+        self.listener = None;
     }
 }
 

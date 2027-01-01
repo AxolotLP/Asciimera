@@ -1,5 +1,7 @@
 # Asciimera
 
+> This branch contains only the code for Linux. It is made from the branch `main` with `packaging/only.py`.
+
 Turns images into ASCII images and videos into ASCII videos. Runs on Linux, Windows and macOS.
 
 ![Asciimera showing a sunset as a colored ASCII video](docs/screenshot.png)
