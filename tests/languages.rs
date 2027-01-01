@@ -44,7 +44,7 @@ fn every_language() {
         h.get_by_label(l.1).click();
         h.run_steps(4);
         assert_eq!(lang::current(), i, "{}", l.1);
-        let saved = std::fs::read_to_string(dir.path().join("asciimera/language"));
+        let saved = std::fs::read_to_string(lang::file().unwrap());
         assert_eq!(saved.unwrap(), l.0);
         lang::set(0);
         lang::load();
