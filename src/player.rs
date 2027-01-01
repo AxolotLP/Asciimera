@@ -12,6 +12,8 @@ use crate::media::{Frames, Media};
 use crate::system::{self, ffmpeg};
 
 const BUFFER: usize = 10;
+/// The picture starts without the sound if that takes longer
+const PATIENCE: Duration = Duration::from_secs(2);
 
 #[derive(Default)]
 struct State {
@@ -26,6 +28,8 @@ struct State {
     set_at: Option<Instant>,
     /// Sound sets the clock
     sound: bool,
+    /// The first sound can be played at once
+    sound_ready: bool,
 }
 
 impl State {
@@ -60,6 +64,7 @@ pub enum Tick {
 pub struct Player {
     shared: Arc<Shared>,
     start: f64,
+    created: Instant,
     fps: f64,
     shown: f64,
     now: f64,
@@ -106,6 +111,7 @@ impl Player {
         Self {
             shared,
             start,
+            created: Instant::now(),
             fps: media.fps,
             shown: 0.0,
             now: 0.0,
@@ -116,6 +122,10 @@ impl Player {
         let mut st = self.shared.state.lock().unwrap();
         if !st.running {
             if !st.eof && st.frames.len() < BUFFER {
+                return Tick::Wait;
+            }
+            // Otherwise the picture would run ahead and then stand still until the sound has caught up
+            if st.sound && !st.sound_ready && self.created.elapsed() < PATIENCE {
                 return Tick::Wait;
             }
             st.running = true;
@@ -219,7 +229,8 @@ fn sound(sh: &Shared, media: &Media, start: f64, volume: &AtomicU32) {
     let mut buf = vec![0u8; audio::BYTES / 50]; // 20 ms
     let mut written = 0usize;
     while pipe.read_exact(&mut buf).is_ok() {
-        let st = sh.state.lock().unwrap();
+        let mut st = sh.state.lock().unwrap();
+        st.sound_ready = true;
         let st = sh
             .cond
             .wait_while(st, |st| !st.stopped && !st.running)
@@ -241,7 +252,7 @@ fn sound(sh: &Shared, media: &Media, start: f64, volume: &AtomicU32) {
         let heard = written as f64 / audio::BYTES as f64 - out.latency();
         let mut st = sh.state.lock().unwrap();
         if st.running {
-            st.set(heard.max(0.0));
+            st.set(heard); // below zero until the first sound is heard
         }
     }
     _ = child.kill();
